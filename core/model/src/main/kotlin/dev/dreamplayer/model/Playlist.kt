@@ -17,7 +17,7 @@ data class Library(
     val pool: Playlist,
     val playlists: List<Playlist>,
 ) {
-    /** the pool first, then the playlists — the PLAYLISTS tab order. */
+    /** The pool first, then the playlists in the saved order. */
     val all: List<Playlist> get() = listOf(pool) + playlists
 
     fun find(name: String): Playlist? = all.firstOrNull { it.name == name }

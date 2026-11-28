@@ -39,12 +39,15 @@ import dev.dreamplayer.feature.exchange.ImportTab
 import dev.dreamplayer.feature.exchange.SyncTab
 import dev.dreamplayer.feature.logs.LogsTab
 import dev.dreamplayer.feature.meta.MetaEditorTab
+import dev.dreamplayer.feature.playlists.AddToPlaylistDialog
 import dev.dreamplayer.feature.playlists.PlaylistsTab
 import dev.dreamplayer.feature.queue.OrphansTab
 import dev.dreamplayer.feature.queue.PlayingTab
 import dev.dreamplayer.feature.queue.PlaylistTab
 import dev.dreamplayer.feature.settings.AboutTab
 import dev.dreamplayer.feature.settings.SettingsSheet
+import dev.dreamplayer.feature.settings.ModManagerTab
+import dev.dreamplayer.feature.settings.ModTab
 import dev.dreamplayer.feature.settings.SettingsTab
 import dev.dreamplayer.feature.song.SongTab
 import dev.dreamplayer.model.StatusKind
@@ -197,6 +200,8 @@ fun RootScreen(core: DreamCore, host: TabHost) {
                         is TabSpec.Sync -> SyncTab(core, tab.state, host)
                         TabSpec.Orphans -> OrphansTab(core, host)
                         TabSpec.Logs -> LogsTab(core)
+                        TabSpec.Mods -> ModManagerTab(core)
+                        is TabSpec.Mod -> ModTab(core, tab.modId, tab.index)
                         TabSpec.Settings -> SettingsTab(core)
                         TabSpec.About -> AboutTab(BuildConfig.VERSION_NAME, BuildConfig.CORE_VERSION)
                     }
@@ -233,6 +238,10 @@ fun RootScreen(core: DreamCore, host: TabHost) {
             onDiscard = { host.close(host.tabs.indexOf(tab)) },
             onDismiss = { asking = null },
         )
+    }
+
+    host.playlistPickerTrack?.let { track ->
+        AddToPlaylistDialog(core, track, onAdd = host::addSongToPlaylists, onDismiss = host::closePlaylistPicker)
     }
 
     if (sheetOpen) {

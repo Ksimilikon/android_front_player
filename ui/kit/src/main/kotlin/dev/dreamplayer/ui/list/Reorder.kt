@@ -47,6 +47,8 @@ class ReorderState internal constructor(
     private val edgePx: Float,
 ) {
     internal var onMove: (from: Int, to: Int) -> Unit = { _, _ -> }
+    internal var canMoveTo: (index: Int) -> Boolean = { true }
+    internal var onDrop: (key: Any) -> Unit = {}
     internal var haptic: HapticFeedback? = null
 
     /** the held row was moved during this drag. */
@@ -112,8 +114,8 @@ class ReorderState internal constructor(
 
     /** the finger is lifted: the row stays where it is; not moved — its menu. */
     internal fun release() {
-        val stay = !end()
-        if (stay) onStay()
+        val key = draggingKey ?: return
+        if (end()) onDrop(key) else onStay()
     }
 
     /** the drag is over; true — the row was moved. */
@@ -179,7 +181,7 @@ class ReorderState internal constructor(
 
         val middle = (top + bottom) / 2
         val target = info.visibleItemsInfo.firstOrNull {
-            it.key != item.key && middle >= it.offset && middle < it.offset + it.size
+            it.key != item.key && canMoveTo(it.index) && middle >= it.offset && middle < it.offset + it.size
         } ?: return
         val first = list.firstVisibleItemIndex
         val firstOffset = list.firstVisibleItemScrollOffset
@@ -205,12 +207,21 @@ class ReorderState internal constructor(
 }
 
 @Composable
-fun rememberReorderState(list: LazyListState, onMove: (from: Int, to: Int) -> Unit): ReorderState {
+fun rememberReorderState(
+    list: LazyListState,
+    canMoveTo: (index: Int) -> Boolean = { true },
+    onDrop: (key: Any) -> Unit = {},
+    onMove: (from: Int, to: Int) -> Unit,
+): ReorderState {
     val edge = with(LocalDensity.current) { 56.dp.toPx() }
     val state = remember(list) { ReorderState(list, edge) }
     state.haptic = LocalHapticFeedback.current
     val move by rememberUpdatedState(onMove)
+    val canTarget by rememberUpdatedState(canMoveTo)
+    val drop by rememberUpdatedState(onDrop)
     state.onMove = { from, to -> move(from, to) }
+    state.canMoveTo = { canTarget(it) }
+    state.onDrop = { drop(it) }
     // frames are asked for only while a row is held.
     val dragging = state.draggingKey != null
     LaunchedEffect(state, dragging) {

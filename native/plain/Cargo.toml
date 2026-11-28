@@ -1,0 +1,13 @@
+[package]
+name = "dream_player_android"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "dream_player"
+crate-type = ["cdylib"]
+
+[dependencies]
+api = { path = "../../../rs_dream_player/api" }
+android_jni = { path = "../../../rs_dream_player/android_jni" }
+jni = "0.22.4"

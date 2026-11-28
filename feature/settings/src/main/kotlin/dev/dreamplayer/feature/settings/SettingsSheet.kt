@@ -69,6 +69,7 @@ fun SettingsSheet(core: DreamCore, nav: Navigator, onDone: () -> Unit) {
         MasterVolume(playback.masterVolume) { core.player.setMasterVolume(it) }
 
         SectionTitle("Приложение")
+        ModMenu(core, nav, onDone)
         Action("Настройки", "жесты, вкладки, пересканирование тегов, очистка", Icons.Filled.Settings) { nav.openSettings(); onDone() }
         Action("Логи", "вызовы ядра, события и сообщения", Icons.Filled.Terminal) { nav.openLogs(); onDone() }
         Action("О приложении", "версии, исходный код, создатели, лицензии", Icons.Filled.Info) { nav.openAbout(); onDone() }
@@ -76,7 +77,7 @@ fun SettingsSheet(core: DreamCore, nav: Navigator, onDone: () -> Unit) {
 }
 
 @Composable
-private fun Action(
+internal fun Action(
     title: String,
     subtitle: String?,
     icon: androidx.compose.ui.graphics.vector.ImageVector,

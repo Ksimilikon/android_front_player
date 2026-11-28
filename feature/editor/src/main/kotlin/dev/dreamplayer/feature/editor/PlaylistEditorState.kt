@@ -60,7 +60,7 @@ class PlaylistEditorState(
 
     val ids: List<Long> get() = assembled.mapNotNull { it.track.id }
 
-    private val originalIds = tracks.mapNotNull { it.id }
+    private var originalIds by mutableStateOf(tracks.mapNotNull { it.id })
 
     override val hasChanges: Boolean
         get() = name.trim() != originalName.orEmpty() || cover != originalCover || ids != originalIds
@@ -69,9 +69,18 @@ class PlaylistEditorState(
 
     fun isAdded(t: Track): Boolean = t.id != null && assembled.any { it.track.id == t.id }
 
-    fun toggle(t: Track) {
+    fun toggle(t: Track, append: Boolean) {
         val i = assembled.indexOfFirst { it.track.id == t.id }
-        if (i >= 0) assembled.removeAt(i) else if (t.id != null) assembled.add(entry(t))
+        if (i >= 0) assembled.removeAt(i)
+        else if (t.id != null) assembled.add(if (append) assembled.size else 0, entry(t))
+    }
+
+    /** Incorporates a song already saved through the playlist picker into this open draft. */
+    fun includeSavedTrack(track: Track, append: Boolean) {
+        val id = track.id ?: return
+        if (id in originalIds) return
+        originalIds = if (append) originalIds + id else listOf(id) + originalIds
+        if (!isAdded(track)) assembled.add(if (append) assembled.size else 0, entry(track))
     }
 
     fun remove(key: Long) {

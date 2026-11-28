@@ -33,6 +33,7 @@ class DreamCore private constructor(context: Context) {
     /** deleting songs from the device (file + library). */
     val files: TrackFiles
     val settings = AppSettings(context)
+    val mods = Mods(context, rt)
 
     /**
      * why the native core failed to start (null — it is running). Without the
@@ -57,6 +58,7 @@ class DreamCore private constructor(context: Context) {
         }
         previousCrash?.let { log.add(LogSource.Event, StatusKind.Warn, it) }
         initError?.let { log.add(LogSource.Event, StatusKind.Error, it) }
+        if (initError == null) scope.launch(rt.dispatcher) { mods.init() }
         player = PlayerController(rt, library, scope, status, log)
         exchange = ExchangeRepository(context, rt, paths, library, log, covers)
         sync = SyncRepository(context, rt, library, exchange, status, log, scope)

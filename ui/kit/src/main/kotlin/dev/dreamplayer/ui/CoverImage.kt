@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import dev.dreamplayer.covers.CoverLoader
+import dev.dreamplayer.model.Playlist
 import dev.dreamplayer.ui.theme.Dream
 
 /**
@@ -59,4 +61,11 @@ fun CoverImage(
             )
         }
     }
+}
+
+/** A playlist's cover, or the first song's artwork when it has no cover of its own. */
+@Composable
+fun PlaylistCover(playlist: Playlist?, modifier: Modifier = Modifier) {
+    val first = playlist?.tracks?.firstOrNull()
+    CoverImage(playlist?.coverArt ?: first?.coverArt, first?.path, modifier, shape = RoundedCornerShape(6.dp))
 }

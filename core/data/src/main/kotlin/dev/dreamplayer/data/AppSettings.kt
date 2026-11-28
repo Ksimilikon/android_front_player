@@ -1,6 +1,7 @@
 package dev.dreamplayer.data
 
 import android.content.Context
+import dev.dreamplayer.common.PlaylistSort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,34 @@ class AppSettings internal constructor(context: Context) {
     fun setAutoClosePlaylist(value: Boolean) {
         prefs.edit().putBoolean(KEY_CLOSE_PLAYLIST, value).apply()
         closePlaylist.value = value
+    }
+
+    private val appendTracks = MutableStateFlow(prefs.getBoolean(KEY_APPEND_TRACKS, false))
+    val appendPlaylistTracks: StateFlow<Boolean> = appendTracks.asStateFlow()
+
+    fun setAppendPlaylistTracks(value: Boolean) {
+        prefs.edit().putBoolean(KEY_APPEND_TRACKS, value).apply()
+        appendTracks.value = value
+    }
+
+    data class PlaylistSorting(val key: PlaylistSort, val descending: Boolean)
+
+    private val playlistSort = MutableStateFlow(
+        PlaylistSorting(
+            key = prefs.getString(KEY_PLAYLIST_SORT, null)
+                ?.let { name -> PlaylistSort.entries.firstOrNull { it.name == name } }
+                ?: PlaylistSort.Custom,
+            descending = prefs.getBoolean(KEY_PLAYLIST_SORT_DESCENDING, false),
+        ),
+    )
+    val playlistSorting: StateFlow<PlaylistSorting> = playlistSort.asStateFlow()
+
+    fun setPlaylistSorting(value: PlaylistSorting) {
+        prefs.edit()
+            .putString(KEY_PLAYLIST_SORT, value.key.name)
+            .putBoolean(KEY_PLAYLIST_SORT_DESCENDING, value.descending)
+            .apply()
+        playlistSort.value = value
     }
 
     private val pullDistance = MutableStateFlow(prefs.getInt(KEY_PULL_DISTANCE, DEFAULT_PULL_DP).coerceIn(PULL_DP_RANGE))
@@ -95,6 +124,9 @@ class AppSettings internal constructor(context: Context) {
         const val DEFAULT_VIBRATION_STRENGTH = 70
         val VIBRATION_STRENGTH_RANGE = 10..100
         private const val KEY_CLOSE_PLAYLIST = "auto_close_playlist"
+        private const val KEY_APPEND_TRACKS = "append_playlist_tracks"
+        private const val KEY_PLAYLIST_SORT = "playlist_sort"
+        private const val KEY_PLAYLIST_SORT_DESCENDING = "playlist_sort_descending"
         private const val KEY_PULL_DISTANCE = "pull_distance_dp"
         private const val KEY_PULL_VIBRATION = "pull_vibration"
         const val DEFAULT_PULL_DP = 110

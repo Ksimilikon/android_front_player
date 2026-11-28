@@ -229,15 +229,84 @@ class LibraryRepository internal constructor(
         previousName: String? = null,
         cover: String? = state.value.find(previousName ?: name)?.coverArt,
     ): Boolean {
-        val renamed = previousName != null && previousName != name
+        val oldName = previousName?.takeIf { it != name }
         val code = rt.call {
+            val order = if (oldName != null) {
+                val current = idxGetPlaylists()
+                if (!current.isOk) return@call current.status
+                current.value?.firstOrNull { it.name == oldName }?.displayOrder
+            } else null
             val saved = idxSavePlaylist(name, ids.toLongArray(), cover)
-            if (saved == IdxStatus.OK && renamed) idxRemovePlaylist(previousName!!) else saved
+            if (saved != IdxStatus.OK || oldName == null) return@call saved
+            if (order != null) {
+                val ordered = idxSetPlaylistDisplayOrder(name, order)
+                if (ordered != IdxStatus.OK) return@call ordered
+            }
+            idxRemovePlaylist(oldName)
         }
         val ok = code == IdxStatus.OK
         reload()
         if (ok) status.ok("плейлист сохранён: $name") else status.error("не удалось сохранить плейлист: ${describeIdx(code)}")
         return ok
+    }
+
+    /** Moves a saved playlist to a zero-based index, excluding the track pool. */
+    suspend fun movePlaylist(name: String, to: Int) {
+        val code = rt.call {
+            val current = idxGetPlaylists()
+            if (!current.isOk) return@call current.status
+            val ordered = current.or(emptyList()).toMutableList()
+            val from = ordered.indexOfFirst { it.name == name }
+            if (from < 0) return@call IdxStatus.NOT_FOUND
+            val target = to.coerceIn(ordered.indices)
+            if (from == target) return@call IdxStatus.OK
+            ordered.add(target, ordered.removeAt(from))
+            for ((index, playlist) in ordered.withIndex()) {
+                val order = index.toLong()
+                val playlistName = playlist.name ?: continue
+                if (playlist.displayOrder == order) continue
+                val updated = idxSetPlaylistDisplayOrder(playlistName, order)
+                if (updated != IdxStatus.OK) return@call updated
+            }
+            IdxStatus.OK
+        }
+        reload()
+        if (code != IdxStatus.OK) status.error("не удалось изменить порядок плейлистов: ${describeIdx(code)}")
+    }
+
+    /** Inserts a track once per playlist and returns the names of the changed playlists. */
+    suspend fun addToPlaylists(trackId: Long, names: Set<String>, append: Boolean): Set<String> {
+        if (names.isEmpty()) return emptySet()
+        val results = rt.call {
+            val track = idxGetTrack(trackId, null)
+            if (!track.isOk) return@call names.map { it to track.status }
+            val current = idxGetPlaylists()
+            if (!current.isOk) return@call names.map { it to current.status }
+            val byName = current.or(emptyList()).associateBy { it.name }
+            names.mapNotNull { name ->
+                val playlist = byName[name] ?: return@mapNotNull name to IdxStatus.NOT_FOUND
+                val ids = playlist.trackIds
+                if (trackId in ids) return@mapNotNull null
+                val updated = if (append) ids + trackId else longArrayOf(trackId) + ids
+                name to idxSavePlaylist(name, updated, playlist.coverArt)
+            }
+        }
+        val added = results.filter { (_, code) -> code == IdxStatus.OK }.map { it.first }.toSet()
+        val failures = results.filter { (_, code) -> code != IdxStatus.OK }
+        if (added.isNotEmpty()) {
+            reload()
+            val message = if (added.size == 1) "песня добавлена в «${added.single()}»"
+            else "песня добавлена в плейлисты (${added.size})"
+            status.ok(message)
+        }
+        if (failures.isNotEmpty()) {
+            val (name, code) = failures.first()
+            val more = if (failures.size > 1) " и ещё ${failures.size - 1}" else ""
+            status.error("не удалось добавить песню в «$name»$more: ${describeIdx(code)}")
+        } else if (added.isEmpty()) {
+            status.info("песня уже есть в выбранных плейлистах")
+        }
+        return added
     }
 
     /** removes the first occurrence of track [id] from playlist [name] (the rest keeps its order). */

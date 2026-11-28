@@ -6,12 +6,12 @@ import dev.dreamplayer.core.ConProcess
 import dev.dreamplayer.core.ConState
 import dev.dreamplayer.core.ImportFileKind
 import dev.dreamplayer.core.SyncEvent
+import dev.dreamplayer.core.SyncEventDetails
 import dev.dreamplayer.covers.CoverLoader
 import dev.dreamplayer.core.SyncEventKind
+import dev.dreamplayer.core.SyncItemKind
 import dev.dreamplayer.core.SyncStatus
 import dev.dreamplayer.core.SyncWhat
-import dev.dreamplayer.core.PlaylistInfo
-import dev.dreamplayer.core.TrackMeta
 import dev.dreamplayer.model.LogSource
 import dev.dreamplayer.model.StatusKind
 import dev.dreamplayer.model.StatusMessage
@@ -80,19 +80,17 @@ data class Portions(val songs: Int = 0, val playlists: Int = 0) {
 }
 
 /** what an entry of [Transferred] is. */
-enum class MovedKind { Song, Playlist, DeletedPlaylist, Portion }
+enum class MovedKind { Song, SongMetadata, Playlist, DeletedPlaylist }
 
 /**
- * one entry of what moved: a song / playlist by name, or (when the name is
- * unknown — the core reports only the size of what was sent) a whole portion.
+ * One item in an acknowledged portion.
  */
 data class Moved(
     /** epoch ms. */
     val at: Long,
     val kind: MovedKind,
-    /** a name, or "12 песен" for a [MovedKind.Portion]. */
     val title: String,
-    /** a [MovedKind.Song] in the local library. */
+    /** The local track for a song or its metadata, if the core found it. */
     val trackId: Long? = null,
 )
 
@@ -154,15 +152,6 @@ class SyncRepository internal constructor(
 
     private var job: Job? = null
 
-    /** the mode of the running session (names what is sent where it can). */
-    private var sending: SyncMode = SyncMode.Sync
-
-    /** the library as it was before the last received portion. */
-    private var before: Snapshot? = null
-
-    /** songs written by the last import (their paths). */
-    private var written: List<String> = emptyList()
-
     /** fingerprint of this device's key (the other user compares it), null — unavailable. */
     suspend fun ownFingerprint(): String? = rt.call { conGetPubKey() }.let { r -> r.value?.takeIf { r.isOk }?.let(::fingerprint) }
 
@@ -188,7 +177,6 @@ class SyncRepository internal constructor(
         if (job?.isActive == true) return false
         logState.value = emptyList()
         viewState.value = SyncView(running = true, stage = "подключение")
-        sending = mode
         job = scope.launch(Dispatchers.IO) {
             val complete = try {
                 runSession(target, mode, subdir)
@@ -262,7 +250,6 @@ class SyncRepository internal constructor(
 
     /** carries bytes between the link and the core session until it is over. */
     private suspend fun drive(link: Link, con: Long, mode: SyncMode, subdir: String): Boolean {
-        before = snapshot()
         val opened = open(con, link.host, mode)
         val session = opened.value?.takeIf { opened.isOk } ?: throw IOException("сессия не открылась: ${describeSync(opened.status)}")
         viewState.update { it.copy(stage = if (link.host) "обмен (это устройство — хост)" else "обмен") }
@@ -274,15 +261,18 @@ class SyncRepository internal constructor(
             while (true) {
                 if (native.syncWriteOutput(session, link.outFd) == SyncStatus.IO_FAILED) throw IOException("соединение оборвалось")
                 while (true) {
-                    val ev = native.syncPollEvent(session) ?: break
+                    val result = native.syncPollEventDetails(session)
+                    if (!result.isOk) throw IOException("событие обмена: ${describeSync(result.status)}")
+                    val details = result.value ?: break
+                    val ev = details.event
                     // each round of a two-way sync ends with its own `DONE`.
                     if (ev.kind == SyncEventKind.DONE && complete) continue
                     when (ev.kind) {
-                        SyncEventKind.IMPORT -> written = import(session, subdir)
+                        SyncEventKind.IMPORT -> import(session, subdir)
                         SyncEventKind.RECEIVED -> changed = true
                         SyncEventKind.DONE -> complete = true
                     }
-                    report(ev)
+                    report(details)
                 }
                 val now = System.currentTimeMillis()
                 if (now - lastLink > LINK_POLL_MS) {
@@ -316,7 +306,7 @@ class SyncRepository internal constructor(
      * covers (of playlists and, v0.12+, the songs' own cover files) into the
      * app's storage.
      */
-    private suspend fun import(session: Long, subdir: String): List<String> {
+    private suspend fun import(session: Long, subdir: String) {
         val files = native.syncImportFiles(session).or(emptyList())
         val paths = files.mapIndexed { i, f ->
             val fill = ExchangeRepository.Fill { fd -> native.syncImportWriteFile(session, i, fd) == SyncStatus.OK }
@@ -334,10 +324,10 @@ class SyncRepository internal constructor(
         if (code != SyncStatus.OK) say(StatusKind.Error, "импорт: ${describeSync(code)}")
         // a song written over its old file may carry another cover: forget what was read from these files.
         CoverLoader.invalidate(paths.filterNotNull())
-        return files.indices.mapNotNull { i -> paths[i]?.takeIf { files[i].kind == ImportFileKind.SONG } }
     }
 
-    private suspend fun report(ev: SyncEvent) {
+    private suspend fun report(details: SyncEventDetails) {
+        val ev = details.event
         fun portion(verb: String) = buildList {
             if (ev.songs > 0) add("песен ${ev.songs}")
             if (ev.playlists > 0) add("плейлистов ${ev.playlists}")
@@ -349,7 +339,7 @@ class SyncRepository internal constructor(
                 viewState.update { it.copy(stage = "сопряжено, сравнение библиотек") }
             }
             SyncEventKind.SENT -> {
-                val (songs, playlists) = sentItems(ev)
+                val (songs, playlists) = details.movedItems()
                 viewState.update {
                     it.copy(
                         sent = it.sent + ev,
@@ -360,7 +350,7 @@ class SyncRepository internal constructor(
                 say(StatusKind.Info, portion("отправлено"))
             }
             SyncEventKind.RECEIVED -> {
-                val (songs, playlists) = receivedItems(ev)
+                val (songs, playlists) = details.movedItems()
                 viewState.update {
                     it.copy(
                         received = it.received + ev,
@@ -380,75 +370,19 @@ class SyncRepository internal constructor(
         }
     }
 
-    // ───────────────────────── what moved ─────────────────────────
-
-    /** the library at a moment: tracks by id and playlists by name. */
-    private class Snapshot(val tracks: Map<Long, TrackMeta>, val playlists: Map<String, PlaylistInfo>)
-
-    private fun snapshot(): Snapshot? {
-        val tracks = native.idxGetTracks()
-        val playlists = native.idxGetPlaylists()
-        if (!tracks.isOk || !playlists.isOk) return null
-        return Snapshot(
-            tracks.or(emptyList()).mapNotNull { t -> t.id?.let { it to t } }.toMap(),
-            playlists.or(emptyList()).mapNotNull { p -> p.name?.let { it to p } }.toMap(),
-        )
-    }
-
-    /**
-     * the core tells only how much was sent: names only where this side
-     * knows them — the playlists of a send (the playlists portion is all of
-     * them), otherwise the portion as a whole.
-     */
-    private fun sentItems(ev: SyncEvent): Pair<List<Moved>, List<Moved>> {
+    private fun SyncEventDetails.movedItems(): Pair<List<Moved>, List<Moved>> {
         val now = System.currentTimeMillis()
-        val songs = if (ev.songs > 0) listOf(Moved(now, MovedKind.Portion, songsLabel(ev.songs))) else emptyList()
-        val chosen = ((sending as? SyncMode.Send)?.what as? ExportWhat.Playlists)?.names
-        val playlists = when {
-            ev.playlists == 0 -> emptyList()
-            chosen != null && chosen.size == ev.playlists -> chosen.map { Moved(now, MovedKind.Playlist, it) }
-            else -> listOf(Moved(now, MovedKind.Portion, playlistsLabel(ev.playlists)))
-        }
-        return songs to playlists
-    }
-
-    /**
-     * what a received portion changed: the library is compared with the
-     * one before it (the core tells only how much); the songs whose files
-     * were written count even if their data didn't change.
-     */
-    private fun receivedItems(ev: SyncEvent): Pair<List<Moved>, List<Moved>> {
-        val now = System.currentTimeMillis()
-        val old = before
-        val new = snapshot() ?: return fallback(ev, now)
-        before = new
-        if (old == null) return fallback(ev, now)
-        val paths = written.toSet()
-        written = emptyList()
-        val songs = new.tracks.values
-            .filter { t ->
-                val was = old.tracks[t.id]
-                was == null || was.copy(listenCount = 0) != t.copy(listenCount = 0) || t.path in paths
+        return items.mapNotNull { item ->
+            val kind = when (item.kind) {
+                SyncItemKind.SONG -> MovedKind.Song
+                SyncItemKind.SONG_METADATA -> MovedKind.SongMetadata
+                SyncItemKind.PLAYLIST -> MovedKind.Playlist
+                SyncItemKind.DELETED_PLAYLIST -> MovedKind.DeletedPlaylist
+                else -> return@mapNotNull null
             }
-            .map { Moved(now, MovedKind.Song, it.title.ifBlank { it.path?.substringAfterLast('/') ?: "без названия" }, it.id) }
-        val changed = new.playlists.values
-            .filter { p ->
-                val was = old.playlists[p.name]
-                was == null || was.updatedAt != p.updatedAt || was.coverArt != p.coverArt || !was.trackIds.contentEquals(p.trackIds)
-            }
-            .map { Moved(now, MovedKind.Playlist, it.name.orEmpty()) }
-        val gone = (old.playlists.keys - new.playlists.keys).map { Moved(now, MovedKind.DeletedPlaylist, it) }
-        val (fs, fp) = fallback(ev, now)
-        return songs.ifEmpty { fs } to (changed + gone).ifEmpty { fp }
+            Moved(now, kind, item.name, item.trackId.takeUnless { it == 0L })
+        }.partition { it.kind == MovedKind.Song || it.kind == MovedKind.SongMetadata }
     }
-
-    /** the portion as a whole when the library can't be compared. */
-    private fun fallback(ev: SyncEvent, now: Long): Pair<List<Moved>, List<Moved>> =
-        (if (ev.songs > 0) listOf(Moved(now, MovedKind.Portion, songsLabel(ev.songs))) else emptyList()) to
-            (if (ev.playlists > 0) listOf(Moved(now, MovedKind.Portion, playlistsLabel(ev.playlists))) else emptyList())
-
-    private fun songsLabel(n: Int) = "порция: песен $n"
-    private fun playlistsLabel(n: Int) = "порция: плейлистов $n"
 
     private fun refreshLink(con: Long) {
         val d: ConDevice? = native.conGetDevices().or(emptyList()).firstOrNull { it.id == con }

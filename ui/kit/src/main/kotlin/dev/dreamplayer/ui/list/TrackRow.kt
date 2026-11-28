@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,8 +19,14 @@ import androidx.compose.ui.unit.dp
 import dev.dreamplayer.common.formatDuration
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.CoverImage
+import dev.dreamplayer.ui.nav.Navigator
 import dev.dreamplayer.ui.theme.Dream
 import dev.dreamplayer.ui.theme.display
+
+fun addToPlaylistAction(nav: Navigator, track: Track) =
+    MenuAction("Добавить в плейлист", Icons.AutoMirrored.Filled.PlaylistAdd, enabled = track.id != null) {
+        nav.choosePlaylistsFor(track)
+    }
 
 /** a track in any list: position, cover, title / artists, color mark, duration. */
 @Composable

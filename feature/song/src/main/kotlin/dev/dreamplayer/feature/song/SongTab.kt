@@ -49,6 +49,7 @@ import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Library
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.CoverImage
+import dev.dreamplayer.ui.PlaylistCover
 import dev.dreamplayer.ui.form.InfoLine
 import dev.dreamplayer.ui.form.SectionTitle
 import dev.dreamplayer.ui.list.ListRow
@@ -149,10 +150,7 @@ private fun InPlaylists(library: Library, t: Track, nav: Navigator) {
         ListRow(
             title = p.name,
             subtitle = (if (at.size == 1) "позиция ${at[0]} из $size" else "позиции ${at.joinToString(", ")} из $size"),
-            leading = {
-                val first = p.tracks.firstOrNull()
-                CoverImage(p.coverArt ?: first?.coverArt, first?.path, Modifier.size(40.dp), shape = RoundedCornerShape(6.dp))
-            },
+            leading = { PlaylistCover(p, Modifier.size(40.dp)) },
             // to the song in it (its first place there).
             onClick = { nav.openPlaylist(p.name, focus = at[0] - 1) },
         )

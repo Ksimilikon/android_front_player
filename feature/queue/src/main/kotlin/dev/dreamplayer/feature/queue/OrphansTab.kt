@@ -38,6 +38,7 @@ import dev.dreamplayer.ui.list.DreamList
 import dev.dreamplayer.ui.list.ListHeader
 import dev.dreamplayer.ui.list.ListRow
 import dev.dreamplayer.ui.list.MenuAction
+import dev.dreamplayer.ui.list.addToPlaylistAction
 import dev.dreamplayer.ui.nav.Navigator
 
 private fun OrphanView.label() = when (this) {
@@ -102,6 +103,7 @@ fun OrphansTab(core: DreamCore, nav: Navigator) {
             leading = { CoverImage(t.coverArt, t.path, Modifier.size(40.dp), shape = RoundedCornerShape(6.dp)) },
             menu = listOf(
                 playNextAction(core, t),
+                addToPlaylistAction(nav, t),
                 MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(t) },
                 if (t.ignoreOrphan) {
                     MenuAction("Снова показывать в сборщике", Icons.Filled.Visibility, enabled = t.id != null) {

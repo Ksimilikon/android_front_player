@@ -49,6 +49,7 @@ import kotlin.math.roundToInt
 fun SettingsTab(core: DreamCore) {
     val settings = core.settings
     val autoClose by settings.autoClosePlaylist.collectAsStateWithLifecycle()
+    val appendTracks by settings.appendPlaylistTracks.collectAsStateWithLifecycle()
     val barGestures by settings.barGestures.collectAsStateWithLifecycle()
     val pullDp by settings.pullDistanceDp.collectAsStateWithLifecycle()
     val haptics by settings.pullHaptics.collectAsStateWithLifecycle()
@@ -135,6 +136,12 @@ fun SettingsTab(core: DreamCore) {
         FileAccess(core)
 
         SectionTitle("Библиотека")
+        FormSwitch(
+            "Добавлять песни в конец плейлиста",
+            appendTracks,
+            settings::setAppendPlaylistTracks,
+            description = "По умолчанию песни добавляются в начало списка",
+        )
         ListRow(
             title = "Пересканировать теги",
             subtitle = if (retagging) "идёт… можно пользоваться приложением" else "все файлы музыки — может занять долго",

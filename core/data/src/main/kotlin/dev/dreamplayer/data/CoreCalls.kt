@@ -13,7 +13,7 @@ import dev.dreamplayer.core.InitStatus
 import dev.dreamplayer.core.Native
 import dev.dreamplayer.core.PairedDevice
 import dev.dreamplayer.core.PlaylistInfo
-import dev.dreamplayer.core.SyncEvent
+import dev.dreamplayer.core.SyncDetails
 import dev.dreamplayer.core.SyncFile
 import dev.dreamplayer.core.SyncStatus
 import dev.dreamplayer.core.TrackEndListener
@@ -131,6 +131,8 @@ internal class CoreCalls(private val log: CoreLog) {
         }
     fun idxSetPlaylistCover(name: String, cover: String?) =
         code(Sys.Idx, "idxSetPlaylistCover(${q(name)}, ${q(cover)})") { Native.idxSetPlaylistCover(name, cover) }
+    fun idxSetPlaylistDisplayOrder(name: String, order: Long) =
+        code(Sys.Idx, "idxSetPlaylistDisplayOrder(${q(name)}, $order)") { Native.idxSetPlaylistDisplayOrder(name, order) }
     fun idxRemovePlaylist(name: String) = code(Sys.Idx, "idxRemovePlaylist(${q(name)})") { Native.idxRemovePlaylist(name) }
 
     // ── packets ──
@@ -228,7 +230,8 @@ internal class CoreCalls(private val log: CoreLog) {
         code(Sys.Sync, "syncFeed($session, $len B)", quiet = true) { Native.syncFeed(session, data, len) }
     fun syncWriteOutput(session: Long, fd: Int) =
         code(Sys.Sync, "syncWriteOutput($session)", quiet = true) { Native.syncWriteOutput(session, fd) }
-    fun syncPollEvent(session: Long): SyncEvent? = Native.syncPollEvent(session)
+    fun syncPollEventDetails(session: Long) =
+        result(Sys.Sync, "syncPollEventDetails($session)", quiet = true) { SyncDetails.poll(session) }
     fun syncFinished(session: Long): Boolean = Native.syncFinished(session)
 
     fun syncImportFiles(session: Long): CoreResult<List<SyncFile>> =

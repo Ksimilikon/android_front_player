@@ -18,6 +18,7 @@ interface Navigator {
 
     /** the song tab for [track] (live progress if it is the playing one). */
     fun openSong(track: Track)
+    fun choosePlaylistsFor(track: Track)
 
     fun openNewPlaylist()
     fun openEditPlaylist(name: String)
@@ -36,6 +37,9 @@ interface Navigator {
 
     /** the app settings: flags and heavy library maintenance. */
     fun openSettings()
+
+    fun openMods()
+    fun openModTab(modId: String, index: Int, title: String)
 
     /** what the app is: versions, source code, authors, licenses. */
     fun openAbout()

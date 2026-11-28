@@ -34,3 +34,7 @@ internal fun Project.configureAndroid(android: CommonExtension) {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+/** One switch for the native build, Kotlin sources and packaged dependencies. */
+val Project.withMods: Boolean
+    get() = providers.gradleProperty("dream.withMods").orNull?.toBooleanStrict() ?: false

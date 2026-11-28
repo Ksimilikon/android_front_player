@@ -25,9 +25,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
@@ -66,8 +71,12 @@ import dev.dreamplayer.data.Peer
 import dev.dreamplayer.data.SyncMode
 import dev.dreamplayer.data.SyncTarget
 import dev.dreamplayer.data.SyncView
+import dev.dreamplayer.model.Playlist
+import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.ConfirmDialog
+import dev.dreamplayer.ui.CoverImage
 import dev.dreamplayer.ui.MessageLog
+import dev.dreamplayer.ui.PlaylistCover
 import dev.dreamplayer.ui.form.FormSwitch
 import dev.dreamplayer.ui.form.FormTextField
 import dev.dreamplayer.ui.form.InfoLine
@@ -87,6 +96,10 @@ import kotlinx.coroutines.launch
 fun SyncTab(core: DreamCore, state: SyncTabState, nav: Navigator) {
     val view by core.sync.view.collectAsStateWithLifecycle()
     val log by core.sync.log.collectAsStateWithLifecycle()
+    val library by core.library.library.collectAsStateWithLifecycle()
+    val tracksById = remember(library.pool.tracks) { library.pool.tracks.associateBy(Track::id) }
+    val playlistsByName = remember(library.playlists) { library.playlists.associateBy(Playlist::name) }
+    val unfolded = remember { mutableStateMapOf<String, Boolean>() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -128,87 +141,93 @@ fun SyncTab(core: DreamCore, state: SyncTabState, nav: Navigator) {
     var renaming by remember { mutableStateOf<Peer?>(null) }
     var forgetting by remember { mutableStateOf<Peer?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        InfoLine("Это устройство", own ?: "ключи недоступны")
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item(key = "form") {
+            Column {
+                InfoLine("Это устройство", own ?: "ключи недоступны")
 
-        SectionTitle("Режим")
-        FormDropdown("Режим", SyncModeChoice.entries, state.mode, { it.title }, { state.mode = it }, enabled = !view.running)
-        when (state.mode) {
-            SyncModeChoice.Sync -> Hint("обмен библиотеками в обе стороны; на другом устройстве — тоже «синхронизация»")
-            SyncModeChoice.Receive -> {
-                Hint("принять то, что отправит другое устройство (режим «отправка»)")
-                FormSwitch(
-                    "Принудительно",
-                    state.force,
-                    { state.force = it },
-                    description = "вернуть и плейлисты, удалённые здесь после их изменения на другом устройстве",
+                SectionTitle("Режим")
+                FormDropdown("Режим", SyncModeChoice.entries, state.mode, { it.title }, { state.mode = it }, enabled = !view.running)
+                when (state.mode) {
+                    SyncModeChoice.Sync -> Hint("обмен библиотеками в обе стороны; на другом устройстве — тоже «синхронизация»")
+                    SyncModeChoice.Receive -> {
+                        Hint("принять то, что отправит другое устройство (режим «отправка»)")
+                        FormSwitch(
+                            "Принудительно",
+                            state.force,
+                            { state.force = it },
+                            description = "вернуть и плейлисты, удалённые здесь после их изменения на другом устройстве",
+                            enabled = !view.running,
+                        )
+                    }
+                    SyncModeChoice.Send -> Hint(
+                        state.send?.let { "отправить: ${describe(it)}; на другом устройстве — «приём»" }
+                            ?: "отметьте что отправить во вкладке «Экспорт» и нажмите «Отправить на устройство»",
+                    )
+                }
+                if (state.mode != SyncModeChoice.Send) {
+                    FormTextField(
+                        "Папка в Music/",
+                        state.subdir,
+                        { v -> state.subdir = v.replace("..", "").trim('/') },
+                        supporting = "куда сохраняются полученные песни",
+                        enabled = !view.running,
+                    )
+                }
+
+                SectionTitle("Подключение")
+                FormDropdown(
+                    "Подключение",
+                    LinkChoice.entries,
+                    state.link,
+                    { it.label },
+                    { state.link = it },
+                    hint = { it.hint },
                     enabled = !view.running,
                 )
-            }
-            SyncModeChoice.Send -> Hint(
-                state.send?.let { "отправить: ${describe(it)}; на другом устройстве — «приём»" }
-                    ?: "отметьте что отправить во вкладке «Экспорт» и нажмите «Отправить на устройство»",
-            )
-        }
-        if (state.mode != SyncModeChoice.Send) {
-            FormTextField(
-                "Папка в Music/",
-                state.subdir,
-                { v -> state.subdir = v.replace("..", "").trim('/') },
-                supporting = "куда сохраняются полученные песни",
-                enabled = !view.running,
-            )
-        }
-
-        SectionTitle("Подключение")
-        FormDropdown(
-            "Подключение",
-            LinkChoice.entries,
-            state.link,
-            { it.label },
-            { state.link = it },
-            hint = { it.hint },
-            enabled = !view.running,
-        )
-        Hint(state.link.hint)
-        when (state.link) {
-            LinkChoice.Listen, LinkChoice.HotspotHost, LinkChoice.Usb -> {}
-            LinkChoice.Connect -> FormTextField(
-                "Адрес",
-                state.address,
-                { state.address = it.trim() },
-                placeholder = "192.168.1.5 или 192.168.1.5:47800",
-                enabled = !view.running,
-            )
-            LinkChoice.HotspotJoin -> {
-                FormTextField("Сеть (SSID)", state.ssid, { state.ssid = it }, enabled = !view.running)
-                FormTextField("Пароль", state.password, { state.password = it }, enabled = !view.running)
-            }
-        }
-        if (state.link != LinkChoice.Connect && state.link != LinkChoice.Usb) {
-            FormTextField("Порт", state.port, { v -> state.port = v.filter(Char::isDigit).take(5) }, enabled = !view.running)
-        }
-
-        if (view.running) {
-            OutlinedButton(onClick = core.sync::cancel, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("Отменить") }
-        } else {
-            Button(
-                onClick = {
-                    val needed = hotspotPermissions().filter {
-                        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                Hint(state.link.hint)
+                when (state.link) {
+                    LinkChoice.Listen, LinkChoice.HotspotHost, LinkChoice.Usb -> {}
+                    LinkChoice.Connect -> FormTextField(
+                        "Адрес",
+                        state.address,
+                        { state.address = it.trim() },
+                        placeholder = "192.168.1.5 или 192.168.1.5:47800",
+                        enabled = !view.running,
+                    )
+                    LinkChoice.HotspotJoin -> {
+                        FormTextField("Сеть (SSID)", state.ssid, { state.ssid = it }, enabled = !view.running)
+                        FormTextField("Пароль", state.password, { state.password = it }, enabled = !view.running)
                     }
-                    val hotspot = state.link == LinkChoice.HotspotHost || state.link == LinkChoice.HotspotJoin
-                    if (hotspot && needed.isNotEmpty()) permissions.launch(needed.toTypedArray()) else start()
-                },
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-            ) { Text(if (state.mode == SyncModeChoice.Sync) "Синхронизировать" else "Начать") }
-        }
-        StatusCard(view)
-        TransferLines(view, log, open = { m -> openMoved(core, nav, m) })
+                }
+                if (state.link != LinkChoice.Connect && state.link != LinkChoice.Usb) {
+                    FormTextField("Порт", state.port, { v -> state.port = v.filter(Char::isDigit).take(5) }, enabled = !view.running)
+                }
 
-        SectionTitle("Сопряжённые устройства")
-        if (peers.isEmpty()) Hint("пока нет: устройство сопрягается при первом обмене")
-        for (p in peers) {
+                if (view.running) {
+                    OutlinedButton(onClick = core.sync::cancel, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("Отменить") }
+                } else {
+                    Button(
+                        onClick = {
+                            val needed = hotspotPermissions().filter {
+                                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                            }
+                            val hotspot = state.link == LinkChoice.HotspotHost || state.link == LinkChoice.HotspotJoin
+                            if (hotspot && needed.isNotEmpty()) permissions.launch(needed.toTypedArray()) else start()
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    ) { Text(if (state.mode == SyncModeChoice.Sync) "Синхронизировать" else "Начать") }
+                }
+                StatusCard(view)
+            }
+        }
+        transferLines(view, log, unfolded, tracksById, playlistsByName) { m -> openMoved(core, nav, m) }
+
+        item(key = "peers") {
+            SectionTitle("Сопряжённые устройства")
+            if (peers.isEmpty()) Hint("пока нет: устройство сопрягается при первом обмене")
+        }
+        items(peers, key = { "peer:${it.id}" }) { p ->
             ListRow(
                 title = p.name,
                 subtitle = "#${p.id} · ${p.fingerprint}",
@@ -295,9 +314,14 @@ private fun StatusCard(v: SyncView) {
  * a line unfolds into what moved and when. The entries lead to their tabs
  * once the session is over (until then the library is still changing).
  */
-@Composable
-private fun TransferLines(v: SyncView, log: List<StatusMessage>, open: (Moved) -> Boolean) {
-    val unfolded = remember { mutableStateMapOf<String, Boolean>() }
+private fun LazyListScope.transferLines(
+    v: SyncView,
+    log: List<StatusMessage>,
+    unfolded: MutableMap<String, Boolean>,
+    tracksById: Map<Long?, Track>,
+    playlistsByName: Map<String, Playlist>,
+    open: (Moved) -> Unit,
+) {
     val lines = listOf(
         Triple("Отправлено песен", v.sent.songs, v.moved.sentSongs),
         Triple("Отправлено плейлистов", v.sent.playlists, v.moved.sentPlaylists),
@@ -307,21 +331,33 @@ private fun TransferLines(v: SyncView, log: List<StatusMessage>, open: (Moved) -
     for ((label, count, items) in lines) {
         if (count == 0 && items.isEmpty()) continue
         val isOpen = unfolded[label] == true
-        FoldLine(label, count.toString(), isOpen) { unfolded[label] = !isOpen }
+        item(key = label) {
+            FoldLine(label, count.toString(), isOpen) { unfolded[label] = !isOpen }
+        }
         if (isOpen) {
-            for (m in items) MovedRow(m, clickable = !v.running && m.kind.leadsSomewhere(), open = open)
+            itemsIndexed(items, key = { index, _ -> "$label:$index" }) { _, m ->
+                MovedRow(
+                    m,
+                    track = m.trackId?.let(tracksById::get),
+                    playlist = playlistsByName[m.title].takeIf { m.kind == MovedKind.Playlist },
+                    clickable = !v.running && m.canOpen(),
+                    open = open,
+                )
+            }
         }
     }
     if (log.isNotEmpty()) {
         val isOpen = unfolded[LOG_LINE] == true
-        FoldLine("Журнал", log.size.toString(), isOpen) { unfolded[LOG_LINE] = !isOpen }
-        if (isOpen) MessageLog(log)
+        item(key = LOG_LINE) {
+            FoldLine("Журнал", log.size.toString(), isOpen) { unfolded[LOG_LINE] = !isOpen }
+        }
+        if (isOpen) item(key = "log-messages") { MessageLog(log) }
     }
 }
 
 private const val LOG_LINE = "log"
 
-private fun MovedKind.leadsSomewhere() = this == MovedKind.Song || this == MovedKind.Playlist
+private fun Moved.canOpen() = kind == MovedKind.Playlist || trackId != null
 
 @Composable
 private fun FoldLine(label: String, value: String, open: Boolean, onToggle: () -> Unit) {
@@ -341,9 +377,10 @@ private fun FoldLine(label: String, value: String, open: Boolean, onToggle: () -
 }
 
 @Composable
-private fun MovedRow(m: Moved, clickable: Boolean, open: (Moved) -> Boolean) {
+private fun MovedRow(m: Moved, track: Track?, playlist: Playlist?, clickable: Boolean, open: (Moved) -> Unit) {
     val title = when (m.kind) {
         MovedKind.DeletedPlaylist -> "удалён: ${m.title}"
+        MovedKind.SongMetadata -> "метаданные: ${m.title}"
         else -> m.title
     }
     Row(
@@ -352,8 +389,14 @@ private fun MovedRow(m: Moved, clickable: Boolean, open: (Moved) -> Boolean) {
             .clickable(enabled = clickable) { open(m) }
             .padding(start = 32.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(clock(m.at), style = MaterialTheme.typography.bodySmall, color = Dream.colors.muted, fontFamily = FontFamily.Monospace)
+        val coverSize = Modifier.size(40.dp)
+        when (m.kind) {
+            MovedKind.Song, MovedKind.SongMetadata ->
+                CoverImage(track?.coverArt, track?.path, coverSize, shape = RoundedCornerShape(6.dp))
+            MovedKind.Playlist, MovedKind.DeletedPlaylist -> PlaylistCover(playlist, coverSize)
+        }
         Text(
             title,
             style = MaterialTheme.typography.bodySmall,
@@ -362,6 +405,7 @@ private fun MovedRow(m: Moved, clickable: Boolean, open: (Moved) -> Boolean) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        Text(clock(m.at), style = MaterialTheme.typography.bodySmall, color = Dream.colors.muted, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -371,9 +415,9 @@ private fun clock(at: Long): String = SimpleDateFormat("HH:mm:ss", Locale.getDef
 private fun openMoved(core: DreamCore, nav: Navigator, m: Moved): Boolean {
     val lib = core.library.library.value
     return when (m.kind) {
-        MovedKind.Song -> lib.pool.tracks.firstOrNull { it.id == m.trackId }?.let { nav.openSong(it); true }
+        MovedKind.Song, MovedKind.SongMetadata -> m.trackId?.let(lib::track)?.let { nav.openSong(it); true }
         MovedKind.Playlist -> lib.playlists.firstOrNull { it.name == m.title }?.let { nav.openPlaylist(it.name); true }
-        else -> null
+        MovedKind.DeletedPlaylist -> null
     } ?: run {
         core.status.warn("«${m.title}» больше нет в библиотеке")
         false

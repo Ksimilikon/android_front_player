@@ -15,6 +15,8 @@ import dev.dreamplayer.feature.meta.MetaEditorState
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.nav.Navigator
 import dev.dreamplayer.ui.nav.TabTitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** an open tab. [id] identifies it: opening an already open id switches to it. */
 sealed class TabSpec(val id: String, val title: String, val closable: Boolean) {
@@ -40,6 +42,8 @@ sealed class TabSpec(val id: String, val title: String, val closable: Boolean) {
     data object Logs : TabSpec("logs", "Логи", closable = true)
     class Sync(val state: SyncTabState) : TabSpec("sync", "Устройства", closable = true)
     data object Orphans : TabSpec("orphans", "Вне плейлистов", closable = true)
+    data object Mods : TabSpec("mods", "Моды", closable = true)
+    class Mod(val modId: String, val index: Int, title: String) : TabSpec("mod:$modId:$index", title, closable = true)
     data object Settings : TabSpec("settings", "Настройки", closable = true)
     data object About : TabSpec("about", "О приложении", closable = true)
 }
@@ -54,6 +58,8 @@ sealed class TabSpec(val id: String, val title: String, val closable: Boolean) {
 class TabHost(private val core: DreamCore) : Navigator {
     val tabs = mutableStateListOf<TabSpec>(TabSpec.Playlists)
     var currentId by mutableStateOf(TabSpec.Playlists.id)
+        private set
+    var playlistPickerTrack by mutableStateOf<Track?>(null)
         private set
 
     /** where to return when a transient tab is closed: tab id -> the tab it was opened from. */
@@ -194,6 +200,30 @@ class TabHost(private val core: DreamCore) : Navigator {
 
     override fun openSong(track: Track) = open(TabSpec.Song(track))
 
+    override fun choosePlaylistsFor(track: Track) {
+        playlistPickerTrack = track
+    }
+
+    fun closePlaylistPicker() {
+        playlistPickerTrack = null
+    }
+
+    fun addSongToPlaylists(names: Set<String>) {
+        val track = playlistPickerTrack ?: return
+        val id = track.id ?: return
+        closePlaylistPicker()
+        val append = core.settings.appendPlaylistTracks.value
+        core.launch {
+            val added = core.library.addToPlaylists(id, names, append)
+            if (added.isEmpty()) return@launch
+            withContext(Dispatchers.Main.immediate) {
+                for (tab in tabs.filterIsInstance<TabSpec.EditPlaylist>()) {
+                    if (tab.state.originalName in added) tab.state.includeSavedTrack(track, append)
+                }
+            }
+        }
+    }
+
     override fun openNewPlaylist() = open(TabSpec.NewPlaylist(PlaylistEditorState(null, emptyList())))
 
     override fun openEditPlaylist(name: String) {
@@ -234,6 +264,8 @@ class TabHost(private val core: DreamCore) : Navigator {
 
     override fun openOrphans() = open(TabSpec.Orphans)
 
+    override fun openMods() = open(TabSpec.Mods)
+    override fun openModTab(modId: String, index: Int, title: String) = open(TabSpec.Mod(modId, index, title))
     override fun openSettings() = open(TabSpec.Settings)
 
     override fun openAbout() = open(TabSpec.About)

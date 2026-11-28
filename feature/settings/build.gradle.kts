@@ -2,3 +2,7 @@
 plugins {
     id("dream.android.feature")
 }
+
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+    sourceSets["main"].kotlin.srcDir(if (withMods) "src/withMods/kotlin" else "src/withoutMods/kotlin")
+}

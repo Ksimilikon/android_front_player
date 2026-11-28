@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -28,6 +29,7 @@ import dev.dreamplayer.data.SyncMode
 import dev.dreamplayer.model.StatusKind
 import dev.dreamplayer.model.StatusMessage
 import dev.dreamplayer.ui.MessageLog
+import dev.dreamplayer.ui.PlaylistCover
 import dev.dreamplayer.ui.form.FormChoice
 import dev.dreamplayer.ui.form.FormSwitch
 import dev.dreamplayer.ui.form.SectionTitle
@@ -115,7 +117,10 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
                         title = p.name,
                         subtitle = "${p.tracks.size} песен",
                         selected = checked,
-                        leading = { Checkbox(checked, onCheckedChange = null) },
+                        leading = {
+                            Checkbox(checked, onCheckedChange = null)
+                            PlaylistCover(p, Modifier.size(40.dp))
+                        },
                         onClick = { if (checked) state.checkedPlaylists.remove(p.name) else state.checkedPlaylists.add(p.name) },
                     )
                 }

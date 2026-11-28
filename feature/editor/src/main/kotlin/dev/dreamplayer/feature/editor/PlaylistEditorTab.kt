@@ -77,6 +77,7 @@ import dev.dreamplayer.ui.form.CompactTextField
 import dev.dreamplayer.ui.list.DreamList
 import dev.dreamplayer.ui.list.MenuAction
 import dev.dreamplayer.ui.list.TrackRow
+import dev.dreamplayer.ui.list.addToPlaylistAction
 import dev.dreamplayer.ui.list.VerticalScrollbar
 import dev.dreamplayer.ui.list.longPressDrag
 import dev.dreamplayer.ui.list.rememberReorderState
@@ -434,6 +435,7 @@ private fun AssembledPane(core: DreamCore, state: PlaylistEditorState, nav: Navi
                 },
                 menu = listOf(
                     MenuAction("Играть следом", Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(e.track), e.track.title) },
+                    addToPlaylistAction(nav, e.track),
                     MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(e.track) },
                     MenuAction("Изменить метаданные", Icons.Filled.Edit, enabled = e.track.id != null) { nav.openEditMeta(e.track) },
                     MenuAction("На позицию…", Icons.Filled.SwapVert) { moving = e.key },
@@ -473,13 +475,20 @@ private fun PoolPane(core: DreamCore, state: PlaylistEditorState, nav: Navigator
             TrackRow(
                 track = t,
                 selected = added,
-                leadingExtra = { Checkbox(checked = added, onCheckedChange = { state.toggle(t) }, modifier = Modifier.size(32.dp)) },
+                leadingExtra = {
+                    Checkbox(
+                        checked = added,
+                        onCheckedChange = { state.toggle(t, core.settings.appendPlaylistTracks.value) },
+                        modifier = Modifier.size(32.dp),
+                    )
+                },
                 playing = previewing?.currentTrack?.key == t.key,
-                onClick = { state.toggle(t) },
+                onClick = { state.toggle(t, core.settings.appendPlaylistTracks.value) },
                 // a hold: listen to it without adding it.
                 menu = listOf(
                     MenuAction("Прослушать", Icons.Filled.Headphones) { core.player.preview(listOf(t), 0, PREVIEW) },
                     MenuAction("Играть следом", Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(t), t.title) },
+                    addToPlaylistAction(nav, t),
                     MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(t) },
                 ),
             )

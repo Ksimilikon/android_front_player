@@ -40,6 +40,7 @@ import dev.dreamplayer.ui.list.DreamList
 import dev.dreamplayer.ui.list.ListHeader
 import dev.dreamplayer.ui.list.MenuAction
 import dev.dreamplayer.ui.list.TrackRow
+import dev.dreamplayer.ui.list.addToPlaylistAction
 import dev.dreamplayer.ui.nav.Navigator
 import kotlinx.coroutines.delay
 
@@ -181,8 +182,9 @@ private const val FLASH_MS = 1500L
 internal fun playNextAction(core: DreamCore, t: Track): MenuAction =
     MenuAction("Играть следом", Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(t), t.title) }
 
-/** the menu items every track list has: details and the metadata editor. */
+/** Common actions for tracks in a playlist or in the queue. */
 internal fun trackInfoActions(nav: Navigator, t: Track): List<MenuAction> = listOf(
+    addToPlaylistAction(nav, t),
     MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(t) },
     MenuAction("Изменить метаданные", Icons.Filled.Edit, enabled = t.id != null) { nav.openEditMeta(t) },
 )

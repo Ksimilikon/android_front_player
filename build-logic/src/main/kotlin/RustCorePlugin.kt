@@ -22,8 +22,8 @@ import java.util.Properties
 import javax.inject.Inject
 
 /**
- * builds the player core (`rs_dream_player`, crate `dream_player`) with
- * cargo-ndk into `libdream_player.so` for every ABI and adds it to the
+ * builds the player core and Android JNI bridge with cargo-ndk into
+ * `libdream_player.so` for every ABI and adds it to the
  * module's jniLibs. Settings (gradle.properties / local.properties):
  * - `dream.core.dir` — the core repository (default `../rs_dream_player`);
  * - `dream.abis` — comma-separated ABIs;
@@ -52,6 +52,7 @@ class RustCorePlugin : Plugin<Project> {
             description = "copies the Kotlin JNI contract from the core repository"
             from(bindingsSrc)
             into(bindingsDst)
+            preserve { include("SyncDetails.kt") }
         }
         val verify = tasks.register<VerifyBindingsTask>("verifyCoreBindings") {
             group = "dream"
@@ -63,7 +64,10 @@ class RustCorePlugin : Plugin<Project> {
             group = "dream"
             description = "builds libdream_player.so with cargo-ndk"
             dependsOn(verify)
+            modsEnabled.set(target.withMods)
             this.coreDir.set(coreDir)
+            nativeDir.set(rootProject.layout.projectDirectory.dir("native"))
+            modDir.set(rootProject.layout.projectDirectory.dir(prop("dream.mod.ytdlp.dir") ?: "../rs_mod_ytdlp"))
             abis.set((prop("dream.abis") ?: "arm64-v8a,x86_64").split(',').map(String::trim).filter(String::isNotEmpty))
             cargo.set(prop("dream.cargo") ?: "cargo")
             ndkDir.set(prop("dream.ndk.dir") ?: System.getenv("ANDROID_NDK_HOME") ?: "")
@@ -80,6 +84,10 @@ class RustCorePlugin : Plugin<Project> {
 abstract class CargoNdkTask : DefaultTask() {
     @get:Internal
     abstract val coreDir: DirectoryProperty
+
+    @get:Input abstract val modsEnabled: Property<Boolean>
+    @get:Internal abstract val nativeDir: DirectoryProperty
+    @get:Internal abstract val modDir: DirectoryProperty
 
     @get:Input
     abstract val abis: ListProperty<String>
@@ -110,26 +118,54 @@ abstract class CargoNdkTask : DefaultTask() {
         if (ndk.isEmpty()) {
             throw GradleException("NDK not found: set dream.ndk.dir in local.properties or ANDROID_NDK_HOME")
         }
+        val withMods = modsEnabled.get()
+        val work = prepareCrate(withMods)
+        val triples = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android",
+            "armeabi-v7a" to "armv7-linux-androideabi", "x86" to "i686-linux-android")
+        val targetDir = temporaryDir.resolve(if (withMods) "target" else "target-core")
         val args = buildList {
             add("ndk")
             abis.get().forEach { add("-t"); add(it) }
             add("-P"); add(platform.get().toString())
-            add("-o"); add(outputDir.get().asFile.absolutePath)
-            add("build"); add("--release"); add("--lib")
+            addAll(listOf("build", "--release", "--locked", "--lib"))
+            if (withMods) addAll(listOf("--bin", "ytdlp-launcher"))
         }
         exec.exec {
-            workingDir = coreDir.get().asFile
+            workingDir = work
             environment("ANDROID_NDK_HOME", ndk)
-            // cargo subcommands (cargo-ndk) live in ~/.cargo/bin, often not on PATH.
+            environment("CARGO_TARGET_DIR", targetDir)
             val cargoBin = System.getProperty("user.home") + "/.cargo/bin"
             environment("PATH", cargoBin + java.io.File.pathSeparator + System.getenv("PATH").orEmpty())
             commandLine(listOf(cargo.get()) + args)
         }
-        // cargo-ndk copies every cdylib of the build (e.g. libapi.so of the
-        // `api` crate); the app loads only the core library.
-        outputDir.get().asFile.walk()
-            .filter { it.isFile && it.name != LIBRARY }
-            .forEach { it.delete() }
+        val out = outputDir.get().asFile
+        out.listFiles()?.filter { it.name !in abis.get() }?.forEach { it.deleteRecursively() }
+        for (abi in abis.get()) {
+            val built = targetDir.resolve(triples.getValue(abi)).resolve("release")
+            val dest = out.resolve(abi).apply { mkdirs() }
+            built.resolve(LIBRARY).copyTo(dest.resolve(LIBRARY), overwrite = true)
+            val launcher = dest.resolve("libytdlp_launcher.so")
+            if (withMods) built.resolve("ytdlp-launcher").copyTo(launcher, overwrite = true)
+            else if (launcher.exists() && !launcher.delete()) throw GradleException("Cannot remove $launcher")
+        }
+    }
+
+    private fun prepareCrate(withMods: Boolean): java.io.File {
+        val source = nativeDir.get().asFile
+        val manifest = if (withMods) source else source.resolve("plain")
+        val work = temporaryDir.resolve(if (withMods) "crate" else "crate-core").apply { mkdirs() }
+        val crate = if (withMods) work else work.resolve("plain")
+        if (!withMods) {
+            source.resolve("src/sync_details.rs").copyTo(work.resolve("src/sync_details.rs"), overwrite = true)
+        }
+        manifest.resolve("src").copyRecursively(crate.resolve("src"), overwrite = true)
+        manifest.resolve("Cargo.lock").copyTo(crate.resolve("Cargo.lock"), overwrite = true)
+        fun path(dir: java.io.File) = dir.canonicalFile.invariantSeparatorsPath.replace("\"", "\\\"")
+        val corePath = if (withMods) "../../rs_dream_player" else "../../../rs_dream_player"
+        crate.resolve("Cargo.toml").writeText(manifest.resolve("Cargo.toml").readText()
+            .replace(corePath, path(coreDir.get().asFile))
+            .replace("../../rs_mod_ytdlp", path(modDir.get().asFile)))
+        return crate
     }
 
     private companion object {
