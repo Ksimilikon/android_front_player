@@ -10,6 +10,27 @@ import kotlinx.coroutines.flow.asStateFlow
 class AppSettings internal constructor(context: Context) {
     private val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
+    class Flag internal constructor(
+        private val prefs: android.content.SharedPreferences,
+        private val key: String,
+        default: Boolean,
+    ) {
+        private val state = MutableStateFlow(prefs.getBoolean(key, default))
+        val flow = state.asStateFlow()
+
+        fun set(value: Boolean) {
+            prefs.edit().putBoolean(key, value).apply()
+            state.value = value
+        }
+    }
+
+    val pullClosePlaying = Flag(prefs, "pull_close_playing", false)
+    val confirmClosePlaying = Flag(prefs, "confirm_close_playing", true)
+    val followPlaying = Flag(prefs, "follow_playing", true)
+    val loopPlaylist = Flag(prefs, "loop_playlist", true)
+    val showRepeat = Flag(prefs, "show_repeat", true)
+    val showShuffle = Flag(prefs, "show_shuffle", true)
+
     private val closePlaylist = MutableStateFlow(prefs.getBoolean(KEY_CLOSE_PLAYLIST, true))
 
     /** the tab of an opened playlist closes once another tab is chosen. */

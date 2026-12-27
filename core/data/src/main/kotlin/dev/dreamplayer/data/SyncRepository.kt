@@ -1,6 +1,7 @@
 package dev.dreamplayer.data
 
 import android.content.Context
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.ConDevice
 import dev.dreamplayer.core.ConProcess
 import dev.dreamplayer.core.ConState
@@ -56,18 +57,18 @@ data class LinkView(
     /** the peer's name once paired. */
     val peer: String?,
 ) {
-    /** "сопряжено с Pixel · приём". */
+    /** paired peer and transfer direction. */
     fun describe(): String {
         val link = when (state) {
-            ConState.UNCONNECTED -> "отключено"
-            ConState.CONNECTED -> "подключено, сопряжение…"
-            ConState.PAIRED -> "сопряжено" + (peer?.let { " с $it" } ?: "")
-            ConState.PAIR_FAILED -> "сопряжение не удалось: ${describePairFailure(failure)}"
-            else -> "состояние $state"
+            ConState.UNCONNECTED -> tr("disconnected")
+            ConState.CONNECTED -> tr("connected_pairing")
+            ConState.PAIRED -> tr("paired") + (peer?.let { tr("with", it) } ?: "")
+            ConState.PAIR_FAILED -> tr("pairing_failed", describePairFailure(failure))
+            else -> tr("state", state)
         }
         val doing = when (process) {
-            ConProcess.RECEIVING -> " · приём"
-            ConProcess.SENDING -> " · отправка"
+            ConProcess.RECEIVING -> tr("receiving")
+            ConProcess.SENDING -> tr("sending")
             else -> ""
         }
         return link + doing
@@ -106,7 +107,7 @@ data class Transferred(
 data class SyncView(
     val running: Boolean = false,
     /** a short line: what is happening now. */
-    val stage: String = "не запущено",
+    val stage: String = tr("stopped"),
     /** the hotspot this device started (to show to the other one). */
     val hotspot: HotspotInfo? = null,
     /** where this device waits for a connection. */
@@ -141,7 +142,7 @@ class SyncRepository internal constructor(
     private val viewState = MutableStateFlow(SyncView())
     val view: StateFlow<SyncView> = viewState.asStateFlow()
 
-    private val logState = MutableStateFlow(listOf(StatusMessage("выберите режим и способ подключения", StatusKind.Info)))
+    private val logState = MutableStateFlow(listOf(StatusMessage(tr("choose_mode_and_connection_type"), StatusKind.Info)))
     val log: StateFlow<List<StatusMessage>> = logState.asStateFlow()
 
     /**
@@ -159,13 +160,13 @@ class SyncRepository internal constructor(
 
     suspend fun rename(peer: Peer, name: String): Boolean {
         val code = rt.call { conRename(peer.id, name) }
-        if (code == 0) status.ok("устройство переименовано: $name") else status.error("не удалось переименовать: ${describeCon(code)}")
+        if (code == 0) status.ok(tr("device_renamed", name)) else status.error(tr("rename_failed", describeCon(code)))
         return code == 0
     }
 
     suspend fun forget(peer: Peer): Boolean {
         val code = rt.call { conForget(peer.id) }
-        if (code == 0) status.ok("устройство забыто: ${peer.name}") else status.error("не удалось забыть устройство: ${describeCon(code)}")
+        if (code == 0) status.ok(tr("device_forgotten", peer.name)) else status.error(tr("could_not_forget_device", describeCon(code)))
         return code == 0
     }
 
@@ -176,22 +177,22 @@ class SyncRepository internal constructor(
     fun start(target: SyncTarget, mode: SyncMode, subdir: String): Boolean {
         if (job?.isActive == true) return false
         logState.value = emptyList()
-        viewState.value = SyncView(running = true, stage = "подключение")
+        viewState.value = SyncView(running = true, stage = tr("connecting"))
         job = scope.launch(Dispatchers.IO) {
             val complete = try {
                 runSession(target, mode, subdir)
             } catch (e: CancellationException) {
-                say(StatusKind.Warn, "отменено")
+                say(StatusKind.Warn, tr("canceled"))
                 false
             } catch (e: IOException) {
-                say(StatusKind.Error, e.message ?: "ошибка соединения")
+                say(StatusKind.Error, e.message ?: tr("connection_error"))
                 false
             } catch (e: Exception) {
-                say(StatusKind.Error, "сбой: ${e.message ?: e.javaClass.simpleName}")
+                say(StatusKind.Error, tr("failure", e.message ?: e.javaClass.simpleName))
                 false
             }
-            viewState.update { it.copy(running = false, stage = if (complete) "готово" else "остановлено", hotspot = null, addresses = emptyList()) }
-            if (complete) status.ok("${modeLabel(mode)}: готово") else status.warn("${modeLabel(mode)}: не завершено, подробности во вкладке «Устройства»")
+            viewState.update { it.copy(running = false, stage = if (complete) tr("done") else tr("sync_stopped"), hotspot = null, addresses = emptyList()) }
+            if (complete) status.ok(tr("operation_done", modeLabel(mode))) else status.warn(tr("incomplete_see_the_sync_tab_for_details", modeLabel(mode)))
         }
         return true
     }
@@ -208,23 +209,23 @@ class SyncRepository internal constructor(
         override fun stage(text: String) = viewState.update { it.copy(stage = text) }
         override fun hotspot(info: HotspotInfo) {
             viewState.update { it.copy(hotspot = info) }
-            say(StatusKind.Ok, "точка доступа: «${info.ssid}», пароль ${info.password}")
+            say(StatusKind.Ok, tr("hotspot_password", info.ssid, info.password))
         }
         override fun listening(addresses: List<String>, port: Int) {
-            viewState.update { it.copy(addresses = addresses, port = port, stage = "ожидание подключения") }
+            viewState.update { it.copy(addresses = addresses, port = port, stage = tr("waiting_for_connection")) }
         }
     }
 
     /** true — the session completed. */
     private suspend fun runSession(target: SyncTarget, mode: SyncMode, subdir: String): Boolean {
-        ownFingerprint()?.let { say(StatusKind.Info, "это устройство: $it") }
+        ownFingerprint()?.let { say(StatusKind.Info, tr("this_device", it)) }
         transport.establish(target, ui).use { link ->
-            viewState.update { it.copy(stage = "подключено", hotspot = it.hotspot, addresses = emptyList()) }
+            viewState.update { it.copy(stage = tr("connected"), hotspot = it.hotspot, addresses = emptyList()) }
             val con = native.conAdd().takeIf { it.isOk }?.value
-                ?: throw IOException("не удалось создать подключение в ядре")
+                ?: throw IOException(tr("core_could_not_create_a_connection"))
             try {
                 val connected = native.conConnect(con)
-                if (connected != 0) throw IOException("ядро не приняло подключение: ${describeCon(connected)}")
+                if (connected != 0) throw IOException(tr("core_rejected_connection", describeCon(connected)))
                 return drive(link, con, mode, subdir)
             } finally {
                 native.conDisconnect(con)
@@ -251,18 +252,18 @@ class SyncRepository internal constructor(
     /** carries bytes between the link and the core session until it is over. */
     private suspend fun drive(link: Link, con: Long, mode: SyncMode, subdir: String): Boolean {
         val opened = open(con, link.host, mode)
-        val session = opened.value?.takeIf { opened.isOk } ?: throw IOException("сессия не открылась: ${describeSync(opened.status)}")
-        viewState.update { it.copy(stage = if (link.host) "обмен (это устройство — хост)" else "обмен") }
+        val session = opened.value?.takeIf { opened.isOk } ?: throw IOException(tr("could_not_open_session", describeSync(opened.status)))
+        viewState.update { it.copy(stage = if (link.host) tr("exchange_this_device_is_the_host") else tr("exchange")) }
         val buf = ByteArray(READ_BUFFER)
         var changed = false
         var complete = false
         var lastLink = 0L
         try {
             while (true) {
-                if (native.syncWriteOutput(session, link.outFd) == SyncStatus.IO_FAILED) throw IOException("соединение оборвалось")
+                if (native.syncWriteOutput(session, link.outFd) == SyncStatus.IO_FAILED) throw IOException(tr("connection_lost"))
                 while (true) {
                     val result = native.syncPollEventDetails(session)
-                    if (!result.isOk) throw IOException("событие обмена: ${describeSync(result.status)}")
+                    if (!result.isOk) throw IOException(tr("exchange_event", describeSync(result.status)))
                     val details = result.value ?: break
                     val ev = details.event
                     // each round of a two-way sync ends with its own `DONE`.
@@ -282,7 +283,7 @@ class SyncRepository internal constructor(
                 if (native.syncFinished(session)) break
                 currentCoroutineContext().let { if (!it.isActive) throw CancellationException() }
                 val n = link.read(buf)
-                if (n < 0) throw IOException("соединение закрыто другой стороной")
+                if (n < 0) throw IOException(tr("connection_closed_by_peer"))
                 if (n > 0) native.syncFeed(session, buf, n)
             }
         } catch (e: Throwable) {
@@ -315,13 +316,13 @@ class SyncRepository internal constructor(
                 f.kind != ImportFileKind.SONG -> exchange.saveCover(f.name, fill).getOrNull()?.path
                 replace != null && exchange.overwrite(replace, fill) -> replace
                 else -> {
-                    if (replace != null) say(StatusKind.Warn, "нельзя заменить $replace — песня сохранена рядом")
+                    if (replace != null) say(StatusKind.Warn, tr("could_not_replace_saved_the_song_alongside", replace))
                     exchange.saveSong(f.name, subdir, fill).getOrNull()?.path
                 }
-            }.also { if (it == null) say(StatusKind.Warn, "не удалось записать ${f.name}") }
+            }.also { if (it == null) say(StatusKind.Warn, tr("write_failed_for", f.name)) }
         }
         val code = native.syncImportDone(session, paths.toTypedArray())
-        if (code != SyncStatus.OK) say(StatusKind.Error, "импорт: ${describeSync(code)}")
+        if (code != SyncStatus.OK) say(StatusKind.Error, tr("import_result", describeSync(code)))
         // a song written over its old file may carry another cover: forget what was read from these files.
         CoverLoader.invalidate(paths.filterNotNull())
     }
@@ -329,44 +330,44 @@ class SyncRepository internal constructor(
     private suspend fun report(details: SyncEventDetails) {
         val ev = details.event
         fun portion(verb: String) = buildList {
-            if (ev.songs > 0) add("песен ${ev.songs}")
-            if (ev.playlists > 0) add("плейлистов ${ev.playlists}")
-        }.joinToString(", ").ifEmpty { "пустая порция" }.let { "$verb: $it" }
+            if (ev.songs > 0) add(tr("songs", ev.songs))
+            if (ev.playlists > 0) add(tr("transferred_playlists", ev.playlists))
+        }.joinToString(", ").ifEmpty { tr("empty_batch") }.let { "$verb: $it" }
         when (ev.kind) {
             SyncEventKind.PAIRED -> {
                 val peer = paired().firstOrNull { it.id == ev.pairedId }
-                say(StatusKind.Ok, "сопряжено с #${ev.pairedId} ${peer?.let { "${it.name} [${it.fingerprint}]" } ?: ""}".trim())
-                viewState.update { it.copy(stage = "сопряжено, сравнение библиотек") }
+                say(StatusKind.Ok, tr("paired_id", ev.pairedId, peer?.let { "${it.name} [${it.fingerprint}]" }.orEmpty()).trim())
+                viewState.update { it.copy(stage = tr("comparing_libraries")) }
             }
             SyncEventKind.SENT -> {
                 val (songs, playlists) = details.movedItems()
                 viewState.update {
                     it.copy(
                         sent = it.sent + ev,
-                        stage = "передача",
+                        stage = tr("transfer"),
                         moved = it.moved.copy(sentSongs = it.moved.sentSongs + songs, sentPlaylists = it.moved.sentPlaylists + playlists),
                     )
                 }
-                say(StatusKind.Info, portion("отправлено"))
+                say(StatusKind.Info, portion(tr("sent")))
             }
             SyncEventKind.RECEIVED -> {
                 val (songs, playlists) = details.movedItems()
                 viewState.update {
                     it.copy(
                         received = it.received + ev,
-                        stage = "передача",
+                        stage = tr("transfer"),
                         moved = it.moved.copy(
                             receivedSongs = it.moved.receivedSongs + songs,
                             receivedPlaylists = it.moved.receivedPlaylists + playlists,
                         ),
                     )
                 }
-                say(StatusKind.Info, portion("получено"))
+                say(StatusKind.Info, portion(tr("received")))
             }
-            SyncEventKind.PEER_REJECTED -> say(StatusKind.Warn, "другая сторона не приняла часть данных: ${describeWire(ev.status)}")
-            SyncEventKind.DONE -> say(StatusKind.Ok, "готово")
+            SyncEventKind.PEER_REJECTED -> say(StatusKind.Warn, tr("peer_rejected", describeWire(ev.status)))
+            SyncEventKind.DONE -> say(StatusKind.Ok, tr("done"))
             SyncEventKind.FAILED ->
-                say(StatusKind.Error, "ошибка (${if (ev.byPeer) "на другом устройстве" else "здесь"}): ${describeWire(ev.status)}")
+                say(StatusKind.Error, tr("sync_failure", if (ev.byPeer) tr("on_the_other_device") else tr("here"), describeWire(ev.status)))
         }
     }
 
@@ -392,14 +393,14 @@ class SyncRepository internal constructor(
     }
 
     private fun say(kind: StatusKind, text: String) {
-        coreLog.add(LogSource.Status, kind, "синхронизация: $text")
+        coreLog.add(LogSource.Status, kind, tr("sync_log", text))
         logState.update { (it + StatusMessage(text, kind)).takeLast(LOG_LIMIT) }
     }
 
     private fun modeLabel(mode: SyncMode) = when (mode) {
-        SyncMode.Sync -> "синхронизация"
-        is SyncMode.Send -> "отправка"
-        is SyncMode.Receive -> "приём"
+        SyncMode.Sync -> tr("sync")
+        is SyncMode.Send -> tr("send")
+        is SyncMode.Receive -> tr("receive")
     }
 
     private companion object {

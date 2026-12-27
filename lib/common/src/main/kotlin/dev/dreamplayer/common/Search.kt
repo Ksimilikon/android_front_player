@@ -45,14 +45,16 @@ data class TrackDates(
 )
 
 /** pool sorting in the playlist editor. */
-enum class SortKey(val label: String, val hint: String) {
-    Title("Название", "по названию песни"),
-    Artist("Исполнитель", "по имени исполнителя"),
-    Album("Альбом", "по названию альбома"),
-    FileName("Имя файла", "по имени файла песни, как он называется в папке"),
-    Updated("Обновление песни", "когда песня последний раз менялась (файл, теги, обложка) — в том числе на других устройствах"),
-    OnDevice("Появление на телефоне", "когда файл песни появился на этом телефоне или менялся на нём"),
-    ;
+enum class SortKey(private val labelKey: String, private val hintKey: String) {
+    Title("title", "by_song_title"),
+    Artist("artist", "by_artist_name"),
+    Album("album", "by_album_title"),
+    FileName("file_name", "by_the_song_file_s_name_in"),
+    Updated("song_updated", "last_change_to_the_song_file_tags"),
+    OnDevice("added_to_phone", "when_the_song_file_was_added_or");
+
+    val label: String get() = tr(labelKey)
+    val hint: String get() = tr(hintKey)
 
     /** the sorting reads [TrackDates]. */
     val needsDates: Boolean get() = this == Updated || this == OnDevice

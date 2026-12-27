@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.core.content.ContextCompat
+import dev.dreamplayer.common.tr
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -179,11 +180,11 @@ internal class SyncTransport(private val context: Context) {
         is SyncTarget.Listen -> accept(target.port, ui, release = {})
         is SyncTarget.Connect -> {
             val (host, port) = parseAddress(target.address)
-            ui.info("подключение к $host:$port…")
+            ui.info(tr("connecting_to", host, port))
             SocketLink(connect(Socket(), InetSocketAddress(host, port)), host = false, release = {})
         }
         is SyncTarget.HotspotHost -> {
-            ui.info("запуск точки доступа…")
+            ui.info(tr("starting_hotspot"))
             val reservation = startHotspot()
             try {
                 ui.hotspot(hotspotInfo(reservation))
@@ -208,18 +209,18 @@ internal class SyncTransport(private val context: Context) {
                 bind(InetSocketAddress(port))
             } catch (e: BindException) {
                 close()
-                throw IOException("порт $port занят другим приложением: выберите другой", e)
+                throw IOException(tr("port_in_use_by_another_app_choose", port), e)
             }
         }
         server.use {
             ui.listening(localAddresses(), port)
-            ui.info("ожидание подключения на порту $port…")
+            ui.info(tr("waiting_for_connection_on_port", port))
             while (true) {
                 currentCoroutineContext().ensureActive()
                 try {
                     val socket = server.accept()
                     socket.tcpNoDelay = true
-                    ui.info("подключено: ${socket.inetAddress.hostAddress}")
+                    ui.info(tr("connected_to", socket.inetAddress.hostAddress))
                     return SocketLink(socket, host = true, release = release)
                 } catch (_: SocketTimeoutException) {
                     // check for cancellation and wait again.
@@ -234,7 +235,7 @@ internal class SyncTransport(private val context: Context) {
             tcpNoDelay = true
         } catch (e: IOException) {
             close()
-            throw IOException("не удалось подключиться к ${address.hostString}:${address.port}: ${e.message}", e)
+            throw IOException(tr("could_not_connect_to", address.hostString, address.port, e.message), e)
         }
     }
 
@@ -243,9 +244,9 @@ internal class SyncTransport(private val context: Context) {
     /** waits for the computer to make this phone its accessory, then opens it. */
     private suspend fun accessory(ui: TransportUi): Link {
         val usb = context.getSystemService(UsbManager::class.java)
-            ?: throw IOException("USB-аксессуары не поддерживаются этим телефоном")
-        ui.stage("ожидание USB-кабеля")
-        ui.info("подключите кабель и запустите обмен по USB на другом устройстве…")
+            ?: throw IOException(tr("this_phone_does_not_support_usb_accessories"))
+        ui.stage(tr("waiting_for_usb_cable"))
+        ui.info(tr("connect_the_cable_and_start_usb_transfer"))
         var accessory: UsbAccessory? = null
         while (accessory == null) {
             currentCoroutineContext().ensureActive()
@@ -253,10 +254,10 @@ internal class SyncTransport(private val context: Context) {
             if (accessory == null) delay(POLL_MS.toLong())
         }
         if (!usb.hasPermission(accessory) && !requestPermission(usb, accessory)) {
-            throw IOException("доступ к USB-аксессуару не разрешён")
+            throw IOException(tr("usb_accessory_access_denied"))
         }
-        val pfd = usb.openAccessory(accessory) ?: throw IOException("не удалось открыть USB-аксессуар (переподключите кабель)")
-        ui.info("подключено по USB")
+        val pfd = usb.openAccessory(accessory) ?: throw IOException(tr("could_not_open_usb_accessory_reconnect_the"))
+        ui.info(tr("connected_via_usb"))
         return AccessoryLink(pfd)
     }
 
@@ -288,16 +289,16 @@ internal class SyncTransport(private val context: Context) {
             }
 
             override fun onFailed(reason: Int) {
-                if (cont.isActive) cont.resumeWithException(IOException("точка доступа не запустилась: ${hotspotFailure(reason)}"))
+                if (cont.isActive) cont.resumeWithException(IOException(tr("hotspot_failed_to_start", hotspotFailure(reason))))
             }
         }
         try {
             wifi.startLocalOnlyHotspot(callback, Handler(Looper.getMainLooper()))
         } catch (e: SecurityException) {
-            cont.resumeWithException(IOException("нет разрешения на точку доступа", e))
+            cont.resumeWithException(IOException(tr("hotspot_permission_denied"), e))
         } catch (e: IllegalStateException) {
             // another app's local-only hotspot is already running.
-            cont.resumeWithException(IOException("точка доступа уже запущена другим приложением", e))
+            cont.resumeWithException(IOException(tr("another_app_already_started_a_hotspot"), e))
         }
     }
 
@@ -313,18 +314,18 @@ internal class SyncTransport(private val context: Context) {
         }
 
     private fun hotspotFailure(reason: Int) = when (reason) {
-        WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "нет свободного канала"
-        WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> "раздача запрещена на устройстве"
-        WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "несовместимый режим Wi-Fi (выключите обычную раздачу)"
-        else -> "ошибка $reason"
+        WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> tr("no_free_channel")
+        WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> tr("tethering_disabled_on_this_device")
+        WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> tr("incompatible_wi_fi_mode_turn_off_regular")
+        else -> tr("error", reason)
     }
 
     /** joins the other device's hotspot (Android 10+) and connects to its gateway. */
     private suspend fun join(target: SyncTarget.HotspotJoin, ui: TransportUi): Link {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            throw IOException("на Android 9 и ниже подключитесь к сети «${target.ssid}» в настройках Wi-Fi и выберите «По адресу»")
+            throw IOException(tr("on_android_or_earlier_connect_to_in", target.ssid))
         }
-        ui.info("подключение к сети «${target.ssid}» (подтвердите в системном окне)…")
+        ui.info(tr("connecting_to_confirm_in_the_system_dialog", target.ssid))
         val spec = WifiNetworkSpecifier.Builder().setSsid(target.ssid).setWpa2Passphrase(target.password).build()
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -341,7 +342,7 @@ internal class SyncTransport(private val context: Context) {
                     }
 
                     override fun onUnavailable() {
-                        if (cont.isActive) cont.resumeWithException(IOException("сеть «${target.ssid}» недоступна или подключение отклонено"))
+                        if (cont.isActive) cont.resumeWithException(IOException(tr("network_unavailable_or_connection_denied", target.ssid)))
                     }
                 }
                 callback = cb
@@ -354,8 +355,8 @@ internal class SyncTransport(private val context: Context) {
                     if (gw == null) delay(POLL_MS.toLong())
                 }
                 gw
-            } ?: throw IOException("не удалось узнать адрес точки доступа: выберите «По адресу»")
-            ui.info("подключение к ${gateway.hostAddress}:${target.port}…")
+            } ?: throw IOException(tr("could_not_determine_hotspot_address_choose_by"))
+            ui.info(tr("connecting_to", gateway.hostAddress, target.port))
             val socket = connect(network.socketFactory.createSocket(), InetSocketAddress(gateway, target.port))
             return SocketLink(socket, host = false, release = release)
         } catch (e: Throwable) {
@@ -391,7 +392,7 @@ internal fun parseAddress(s: String): Pair<String, Int> {
     val text = s.trim()
     val host = text.substringBeforeLast(':', text)
     val port = text.substringAfterLast(':', "").toIntOrNull()
-    if (host.isEmpty()) throw IOException("укажите адрес устройства")
+    if (host.isEmpty()) throw IOException(tr("enter_device_address"))
     return if (port != null && port in 1..65535) host to port else text to DEFAULT_SYNC_PORT
 }
 

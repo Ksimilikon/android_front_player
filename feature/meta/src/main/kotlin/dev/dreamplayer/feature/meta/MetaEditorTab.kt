@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.dreamplayer.common.formatDuration
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.data.MetaResult
 import dev.dreamplayer.model.MetaEdit
@@ -63,7 +64,7 @@ fun MetaEditorTab(core: DreamCore, nav: Navigator, state: MetaEditorState) {
         if (uri != null) {
             scope.launch {
                 val path = core.covers.importCover(uri)
-                if (path != null) state.pickCover(path) else core.status.error("не удалось скопировать обложку")
+                if (path != null) state.pickCover(path) else core.status.error(tr("could_not_copy_cover"))
             }
         }
     }
@@ -79,14 +80,14 @@ fun MetaEditorTab(core: DreamCore, nav: Navigator, state: MetaEditorState) {
                 if (ok && picture != null) core.files.embedCover(t, picture, asked = true)
             }
         } else {
-            core.status.info(if (tags != null) "теги не записаны: запись файла не разрешена" else "обложка не встроена: запись файла не разрешена")
+            core.status.info(if (tags != null) tr("could_not_write_tags_file_access_denied") else tr("could_not_embed_cover_file_access_denied"))
         }
         nav.closeCurrent()
     }
 
     val save: () -> Unit = save@{
         if (t.id == null) {
-            core.status.warn("трек не из библиотеки")
+            core.status.warn(tr("track_is_outside_the_library"))
             return@save
         }
         val picture = state.cover?.takeIf { state.embedCover }
@@ -135,53 +136,53 @@ fun MetaEditorTab(core: DreamCore, nav: Navigator, state: MetaEditorState) {
                 Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = {
                         pickCover.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Text("Выбрать обложку") }
+                    }) { Text(tr("choose_cover")) }
                     if (state.cover != null) {
-                        OutlinedButton(onClick = state::dropCover) { Text("Убрать обложку") }
+                        OutlinedButton(onClick = state::dropCover) { Text(tr("remove_cover")) }
                     }
                     when {
                         state.newCover != null ->
-                            Text("новая обложка будет сохранена", style = MaterialTheme.typography.bodySmall, color = Dream.colors.playing)
+                            Text(tr("new_cover_will_be_saved"), style = MaterialTheme.typography.bodySmall, color = Dream.colors.playing)
                         state.removeCover && t.coverArt != null ->
-                            Text("обложка будет убрана; встроенная в файл останется", style = MaterialTheme.typography.bodySmall, color = Dream.colors.playing)
+                            Text(tr("cover_will_be_removed_embedded_cover_will"), style = MaterialTheme.typography.bodySmall, color = Dream.colors.playing)
                     }
                 }
             }
             FormSwitch(
-                "Встроить обложку в файл",
+                tr("embed_cover_in_file"),
                 state.embedCover,
                 { state.embedCover = it },
-                description = if (state.cover != null) "PNG или JPEG: картинка запишется в теги аудиофайла" else "сначала выберите обложку",
+                description = if (state.cover != null) tr("write_a_png_or_jpeg_to_the") else tr("choose_a_cover_first"),
                 enabled = state.cover != null,
             )
 
-            SectionTitle("Теги")
-            FormTextField("Название", state.title, { state.title = it }, supporting = "пусто — не менять")
-            FormTextField("Артисты", state.artists, { state.artists = it }, supporting = "через запятую; пусто — не менять")
-            FormTextField("Альбом", state.album, { state.album = it }, supporting = "пусто — очистить")
-            FormTextField("Жанры", state.genres, { state.genres = it }, supporting = "через запятую")
+            SectionTitle(tr("tags"))
+            FormTextField(tr("title"), state.title, { state.title = it }, supporting = tr("leave_empty_to_keep"))
+            FormTextField(tr("artists"), state.artists, { state.artists = it }, supporting = tr("comma_separated_leave_empty_to_keep"))
+            FormTextField(tr("album"), state.album, { state.album = it }, supporting = tr("leave_empty_to_clear"))
+            FormTextField(tr("genres"), state.genres, { state.genres = it }, supporting = tr("comma_separated"))
 
-            SectionTitle("Метки")
-            FormTextField("Метка", state.label, { state.label = it })
+            SectionTitle(tr("labels"))
+            FormTextField(tr("label"), state.label, { state.label = it })
             ColorPicker(state)
 
-            SectionTitle("Только чтение")
-            InfoLine("Путь", t.path ?: "—")
-            InfoLine("Битрейт", "${t.bitrate} kbps")
-            InfoLine("Частота", "${t.sampleRate} Hz")
-            InfoLine("Длительность", formatDuration(t.durationS))
-            InfoLine("Прослушиваний", t.listenCount.toString())
+            SectionTitle(tr("read_only"))
+            InfoLine(tr("path"), t.path ?: "—")
+            InfoLine(tr("bitrate"), tr("kbps", t.bitrate))
+            InfoLine(tr("sample_rate"), tr("hz", t.sampleRate))
+            InfoLine(tr("duration"), formatDuration(t.durationS))
+            InfoLine(tr("play_count"), t.listenCount.toString())
         }
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(onClick = nav::closeCurrent, modifier = Modifier.weight(1f)) { Text("Отмена") }
+            OutlinedButton(onClick = nav::closeCurrent, modifier = Modifier.weight(1f)) { Text(tr("cancel")) }
             Button(
                 onClick = save,
                 modifier = Modifier.weight(1f),
-            ) { Text("Сохранить") }
+            ) { Text(tr("save")) }
         }
     }
 }
@@ -204,7 +205,7 @@ private fun ColorPicker(state: MetaEditorState) {
                     .clickable { state.color = c },
                 contentAlignment = Alignment.Center,
             ) {
-                if (c == null) Icon(Icons.Filled.Block, contentDescription = "Без цвета", tint = Dream.colors.muted, modifier = Modifier.size(16.dp))
+                if (c == null) Icon(Icons.Filled.Block, contentDescription = tr("no_color"), tint = Dream.colors.muted, modifier = Modifier.size(16.dp))
             }
         }
     }

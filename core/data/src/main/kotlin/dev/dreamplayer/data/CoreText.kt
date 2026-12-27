@@ -1,5 +1,6 @@
 package dev.dreamplayer.data
 
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.ConStatus
 import dev.dreamplayer.core.CoreResult
 import dev.dreamplayer.core.EngineStatus
@@ -14,119 +15,119 @@ import dev.dreamplayer.core.WireStatus
 internal fun <T> CoreResult<T>.or(default: T): T = if (isOk) value ?: default else default
 
 /** a core panic for the user: the core survived it, the call failed. */
-internal fun describePanic(): String = "сбой ядра: ${Native.coreLastPanic() ?: "нет данных"}"
+internal fun describePanic(): String = tr("core_failure", Native.coreLastPanic() ?: tr("no_data"))
 
 /** human-readable `InitStatus`. */
 fun describeInit(code: Int): String = when (code) {
-    InitStatus.OK -> "готово"
-    InitStatus.NULL_POINTER -> "внутренняя ошибка (null)"
-    InitStatus.INVALID_UTF8 -> "неверный путь к папке"
-    InitStatus.ALREADY_INITIALIZED -> "ядро уже запущено"
-    InitStatus.DB_FAILED -> "не удалось открыть базу данных"
-    InitStatus.AUDIO_FAILED -> "не удалось запустить вывод звука"
+    InitStatus.OK -> tr("done")
+    InitStatus.NULL_POINTER -> tr("internal_error_null")
+    InitStatus.INVALID_UTF8 -> tr("invalid_folder_path")
+    InitStatus.ALREADY_INITIALIZED -> tr("core_already_running")
+    InitStatus.DB_FAILED -> tr("could_not_open_database")
+    InitStatus.AUDIO_FAILED -> tr("could_not_start_audio_output")
     InitStatus.PANIC -> describePanic()
-    else -> "код $code"
+    else -> tr("code", code)
 }
 
 /** human-readable `EngineStatus`. */
 fun describeEngine(code: Int): String = when (code) {
-    EngineStatus.OK -> "готово"
-    EngineStatus.NOT_INITIALIZED -> "ядро не запущено"
-    EngineStatus.NULL_POINTER -> "внутренняя ошибка (null)"
-    EngineStatus.INVALID_UTF8 -> "битый текст"
-    EngineStatus.NO_DATABASE -> "база данных недоступна"
-    EngineStatus.READ_FAILED -> "ошибка чтения базы"
-    EngineStatus.TRACK_NOT_FOUND -> "трек не найден"
-    EngineStatus.LOAD_FAILED -> "файл не читается"
-    EngineStatus.PLAYBACK_FAILED -> "формат не поддерживается"
-    EngineStatus.SEEK_FAILED -> "перемотка не поддерживается"
-    EngineStatus.DEVICE_FAILED -> "устройство вывода недоступно"
-    EngineStatus.CONFIG_WRITE_FAILED -> "настройки не сохранились"
+    EngineStatus.OK -> tr("done")
+    EngineStatus.NOT_INITIALIZED -> tr("core_not_running")
+    EngineStatus.NULL_POINTER -> tr("internal_error_null")
+    EngineStatus.INVALID_UTF8 -> tr("invalid_text")
+    EngineStatus.NO_DATABASE -> tr("database_unavailable")
+    EngineStatus.READ_FAILED -> tr("database_read_error")
+    EngineStatus.TRACK_NOT_FOUND -> tr("track_not_found")
+    EngineStatus.LOAD_FAILED -> tr("unreadable_file")
+    EngineStatus.PLAYBACK_FAILED -> tr("unsupported_format")
+    EngineStatus.SEEK_FAILED -> tr("seeking_unavailable")
+    EngineStatus.DEVICE_FAILED -> tr("output_device_unavailable")
+    EngineStatus.CONFIG_WRITE_FAILED -> tr("settings_could_not_be_saved")
     EngineStatus.PANIC -> describePanic()
-    else -> "код $code"
+    else -> tr("code", code)
 }
 
 /** human-readable `IdxStatus`. */
 fun describeIdx(code: Int): String = when (code) {
-    IdxStatus.OK -> "готово"
-    IdxStatus.NOT_INITIALIZED -> "ядро не запущено"
-    IdxStatus.NULL_POINTER -> "внутренняя ошибка (null)"
-    IdxStatus.INVALID_UTF8 -> "битый текст"
-    IdxStatus.NO_DATABASE -> "база данных недоступна"
-    IdxStatus.NOT_FOUND -> "не найдено"
-    IdxStatus.READ_FAILED -> "ошибка чтения базы"
-    IdxStatus.WRITE_FAILED -> "ошибка записи в базу"
-    IdxStatus.INDEX_FAILED -> "папка не читается"
-    IdxStatus.INVALID_ARGUMENT -> "неверный аргумент"
+    IdxStatus.OK -> tr("done")
+    IdxStatus.NOT_INITIALIZED -> tr("core_not_running")
+    IdxStatus.NULL_POINTER -> tr("internal_error_null")
+    IdxStatus.INVALID_UTF8 -> tr("invalid_text")
+    IdxStatus.NO_DATABASE -> tr("database_unavailable")
+    IdxStatus.NOT_FOUND -> tr("not_found")
+    IdxStatus.READ_FAILED -> tr("database_read_error")
+    IdxStatus.WRITE_FAILED -> tr("database_write_error")
+    IdxStatus.INDEX_FAILED -> tr("unreadable_folder")
+    IdxStatus.INVALID_ARGUMENT -> tr("invalid_argument")
     IdxStatus.PANIC -> describePanic()
-    else -> "код $code"
+    else -> tr("code", code)
 }
 
 /** human-readable `ConStatus`. */
 fun describeCon(code: Int): String = when (code) {
-    ConStatus.OK -> "готово"
-    ConStatus.NOT_INITIALIZED -> "ядро не запущено"
-    ConStatus.NULL_POINTER -> "внутренняя ошибка (null)"
-    ConStatus.INVALID_UTF8 -> "битый текст"
-    ConStatus.INVALID_ARGUMENT -> "неверный аргумент"
-    ConStatus.NO_DATABASE -> "база данных недоступна"
-    ConStatus.KEYS_FAILED -> "не удалось загрузить ключи устройства"
-    ConStatus.UNKNOWN_DEVICE -> "нет такого подключения"
-    ConStatus.UNKNOWN_PAIRED_DEVICE -> "нет такого сопряжённого устройства"
-    ConStatus.WRONG_STATE -> "недопустимо в текущем состоянии (устройство подключено?)"
-    ConStatus.BUSY -> "устройство занято передачей"
-    ConStatus.DB_FAILED -> "ошибка базы данных"
-    ConStatus.INVALID_PACKET -> "это не зашифрованный пакет"
-    ConStatus.WEAK_KEY -> "слабый ключ устройства"
-    ConStatus.DECRYPT_FAILED -> "не удалось расшифровать"
-    ConStatus.TOO_LONG -> "слишком большие данные"
+    ConStatus.OK -> tr("done")
+    ConStatus.NOT_INITIALIZED -> tr("core_not_running")
+    ConStatus.NULL_POINTER -> tr("internal_error_null")
+    ConStatus.INVALID_UTF8 -> tr("invalid_text")
+    ConStatus.INVALID_ARGUMENT -> tr("invalid_argument")
+    ConStatus.NO_DATABASE -> tr("database_unavailable")
+    ConStatus.KEYS_FAILED -> tr("could_not_load_device_keys")
+    ConStatus.UNKNOWN_DEVICE -> tr("unknown_connection")
+    ConStatus.UNKNOWN_PAIRED_DEVICE -> tr("unknown_paired_device")
+    ConStatus.WRONG_STATE -> tr("action_unavailable_in_this_state_is_the")
+    ConStatus.BUSY -> tr("device_busy_transferring")
+    ConStatus.DB_FAILED -> tr("database_error")
+    ConStatus.INVALID_PACKET -> tr("package_is_unencrypted")
+    ConStatus.WEAK_KEY -> tr("weak_device_key")
+    ConStatus.DECRYPT_FAILED -> tr("decryption_failed")
+    ConStatus.TOO_LONG -> tr("data_too_large")
     ConStatus.PANIC -> describePanic()
-    else -> "код $code"
+    else -> tr("code", code)
 }
 
 /** human-readable `SyncStatus`. */
 fun describeSync(code: Int): String = when (code) {
-    SyncStatus.OK -> "готово"
-    SyncStatus.NOT_INITIALIZED -> "ядро не запущено"
-    SyncStatus.NULL_POINTER -> "внутренняя ошибка (null)"
-    SyncStatus.INVALID_ARGUMENT -> "внутренняя ошибка: пути не совпадают с файлами"
-    SyncStatus.NO_DATABASE -> "база данных недоступна"
-    SyncStatus.KEYS_FAILED -> "не удалось загрузить ключи устройства"
-    SyncStatus.UNKNOWN_DEVICE -> "нет такого подключения"
-    SyncStatus.WRONG_STATE -> "недопустимо в текущем состоянии"
-    SyncStatus.INVALID_UTF8 -> "битый путь"
-    SyncStatus.NOT_FOUND -> "часть плейлистов / треков не найдена в библиотеке"
-    SyncStatus.DB_FAILED -> "ошибка базы данных"
-    SyncStatus.IO_FAILED -> "не удалось записать (соединение / файл)"
+    SyncStatus.OK -> tr("done")
+    SyncStatus.NOT_INITIALIZED -> tr("core_not_running")
+    SyncStatus.NULL_POINTER -> tr("internal_error_null")
+    SyncStatus.INVALID_ARGUMENT -> tr("internal_error_paths_and_files_do_not")
+    SyncStatus.NO_DATABASE -> tr("database_unavailable")
+    SyncStatus.KEYS_FAILED -> tr("could_not_load_device_keys")
+    SyncStatus.UNKNOWN_DEVICE -> tr("unknown_connection")
+    SyncStatus.WRONG_STATE -> tr("action_unavailable_in_this_state")
+    SyncStatus.INVALID_UTF8 -> tr("invalid_path")
+    SyncStatus.NOT_FOUND -> tr("some_playlists_or_tracks_are_missing_from")
+    SyncStatus.DB_FAILED -> tr("database_error")
+    SyncStatus.IO_FAILED -> tr("write_failed_connection_or_file")
     SyncStatus.PANIC -> describePanic()
-    else -> "код $code"
+    else -> tr("code", code)
 }
 
 /** human-readable protocol status (`Ack` / `Abort` of the sync protocol). */
 fun describeWire(code: Int): String = when (code) {
-    WireStatus.OK -> "готово"
-    WireStatus.INVALID_PACKET -> "битый пакет"
-    WireStatus.UNEXPECTED -> "неожиданный пакет"
-    WireStatus.DECRYPT_FAILED -> "не удалось расшифровать (устройство не сопряжено с этим?)"
-    WireStatus.PAIR_FAILED -> "сопряжение не удалось (ключ устройства изменился?)"
-    WireStatus.REJECTED -> "отклонено"
-    WireStatus.WRITE_FAILED -> "не удалось сохранить данные"
-    WireStatus.BUSY -> "устройство занято"
-    WireStatus.CANCELLED -> "отменено"
-    WireStatus.INTERNAL -> "внутренняя ошибка"
+    WireStatus.OK -> tr("done")
+    WireStatus.INVALID_PACKET -> tr("corrupt_packet")
+    WireStatus.UNEXPECTED -> tr("unexpected_packet")
+    WireStatus.DECRYPT_FAILED -> tr("decryption_failed_are_the_devices_paired")
+    WireStatus.PAIR_FAILED -> tr("pairing_failed_has_the_device_key_changed")
+    WireStatus.REJECTED -> tr("rejected")
+    WireStatus.WRITE_FAILED -> tr("could_not_save_data")
+    WireStatus.BUSY -> tr("device_busy")
+    WireStatus.CANCELLED -> tr("canceled")
+    WireStatus.INTERNAL -> tr("internal_error")
     WireStatus.MODE_MISMATCH ->
-        "режимы не совпадают: для синхронизации на обоих устройствах «синхронизация», для передачи — на одном «отправка», на другом «приём»"
-    WireStatus.VERSION_MISMATCH -> "на устройствах разные версии приложения — обновите оба"
-    else -> "код $code"
+        tr("mode_mismatch_choose_sync_on_both_devices")
+    WireStatus.VERSION_MISMATCH -> tr("different_app_versions_update_both_devices")
+    else -> tr("code", code)
 }
 
 /** why pairing failed (`PairFailure`). */
 fun describePairFailure(code: Int): String = when (code) {
     PairFailure.NONE -> "—"
-    PairFailure.REJECTED -> "отклонено"
-    PairFailure.TIMEOUT -> "нет ответа"
-    PairFailure.ERROR -> "ошибка соединения"
-    PairFailure.KEY_MISMATCH -> "ключ не совпадает с сохранённым"
-    PairFailure.ALREADY_PAIRED -> "уже сопряжено через другое подключение"
-    else -> "код $code"
+    PairFailure.REJECTED -> tr("rejected")
+    PairFailure.TIMEOUT -> tr("no_response")
+    PairFailure.ERROR -> tr("connection_error")
+    PairFailure.KEY_MISMATCH -> tr("key_differs_from_saved_key")
+    PairFailure.ALREADY_PAIRED -> tr("already_paired_through_another_connection")
+    else -> tr("code", code)
 }

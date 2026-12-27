@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.data.SyncMode
 import dev.dreamplayer.model.StatusKind
@@ -47,30 +48,30 @@ fun ImportTab(core: DreamCore, nav: Navigator, state: ImportState) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        SectionTitle("Пакет")
+        SectionTitle(tr("package"))
         OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Icon(Icons.Filled.FileOpen, contentDescription = null)
-            Text("  " + (state.packetName ?: "Выбрать файл…"))
+            Text("  " + (state.packetName ?: tr("choose_file")))
         }
-        SectionTitle("Куда")
+        SectionTitle(tr("destination"))
         FormTextField(
-            "Папка в Music/",
+            tr("folder_in_music"),
             state.subdir,
             { v -> state.subdir = v.replace("..", "").trim('/') },
-            supporting = "новые песни сохраняются в Music/${state.subdir.ifEmpty { "…" }}",
+            supporting = tr("save_new_songs_to_music", state.subdir.ifEmpty { "…" }),
         )
         FormSwitch(
-            "Принудительно",
+            tr("force_import"),
             state.force,
             { state.force = it },
-            description = "вернуть и плейлисты, удалённые здесь после их изменения в пакете",
+            description = tr("restore_playlists_deleted_here_since_they_were"),
         )
         Button(
             onClick = {
                 val uri = state.packet
                 when {
-                    uri == null -> state.log.add(StatusMessage("сначала выберите файл пакета", StatusKind.Warn))
-                    state.subdir.isBlank() -> state.log.add(StatusMessage("укажите папку", StatusKind.Warn))
+                    uri == null -> state.log.add(StatusMessage(tr("choose_a_package_first"), StatusKind.Warn))
+                    state.subdir.isBlank() -> state.log.add(StatusMessage(tr("enter_a_folder"), StatusKind.Warn))
                     else -> {
                         state.running = true
                         core.launch {
@@ -82,14 +83,14 @@ fun ImportTab(core: DreamCore, nav: Navigator, state: ImportState) {
             },
             enabled = !state.running,
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-        ) { Text("Импортировать") }
+        ) { Text(tr("import_action")) }
         OutlinedButton(
             onClick = {
                 core.sync.preset.value = SyncMode.Receive(state.force)
                 nav.openSync()
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        ) { Text("Принять с устройства") }
+        ) { Text(tr("receive_from_device")) }
         if (state.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         MessageLog(state.log)
     }

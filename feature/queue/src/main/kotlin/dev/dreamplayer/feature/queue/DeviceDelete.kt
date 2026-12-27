@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.ConfirmDialog
@@ -34,13 +35,13 @@ fun rememberDeviceDelete(core: DreamCore): (List<Track>) -> Unit {
     if (asking.isNotEmpty()) {
         val tracks = asking
         ConfirmDialog(
-            title = if (tracks.size == 1) "Удалить с устройства?" else "Удалить с устройства ${tracks.size} песен?",
+            title = if (tracks.size == 1) tr("delete_from_device") else tr("delete_songs_from_device", tracks.size),
             text = if (tracks.size == 1) {
-                "Файл «${tracks[0].title}» будет удалён с устройства и из библиотеки:\n${tracks[0].path ?: "—"}"
+                tr("will_be_deleted_from_the_device_and", tracks[0].title, tracks[0].path ?: "—")
             } else {
-                "Файлы будут удалены с устройства и из библиотеки."
+                tr("files_will_be_deleted_from_the_device")
             },
-            confirmLabel = "Удалить",
+            confirmLabel = tr("delete"),
             onConfirm = {
                 // the system dialog is started from the main thread.
                 scope.launch {

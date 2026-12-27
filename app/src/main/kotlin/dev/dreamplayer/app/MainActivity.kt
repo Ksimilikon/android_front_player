@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.playback.PlaybackConnection
 import dev.dreamplayer.ui.theme.DreamTheme
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
         // the app is always dark: light system bar icons regardless of the system theme.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        core.languages.systemChanged()
         // the tab host lives with the activity instance (editor states included).
         val host = (lastNonConfigurationInstance as? TabHost) ?: TabHost(core)
         hostRef = host
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
         if (ContextCompat.checkSelfPermission(this, audio) != PackageManager.PERMISSION_GRANTED) {
-            core.status.warn("нет доступа к музыке — библиотека не будет просканирована")
+            core.status.warn(tr("music_access_denied_the_library_won_t"))
             return
         }
         if (!scanned) {

@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.ui.theme.Dream
 
 /** a section title inside a form / the settings sheet. */
@@ -194,7 +195,7 @@ fun InfoLine(label: String, value: String, modifier: Modifier = Modifier) {
 
 /** the search line above a track list (`/` of the TUI). */
 @Composable
-fun SearchBox(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Поиск") {
+fun SearchBox(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = tr("search")) {
     Column(modifier) {
         TextField(
             value = query,
@@ -203,7 +204,7 @@ fun SearchBox(query: String, onQueryChange: (String) -> Unit, modifier: Modifier
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") }
+                    IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Filled.Close, contentDescription = tr("clear_log_action")) }
                 }
             },
             singleLine = true,

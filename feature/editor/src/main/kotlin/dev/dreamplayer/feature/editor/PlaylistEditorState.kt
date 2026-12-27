@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import dev.dreamplayer.common.SortKey
 import dev.dreamplayer.common.TrackDates
 import dev.dreamplayer.common.TrackMatcher
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.nav.Editing
 
@@ -121,4 +122,8 @@ class PlaylistEditorState(
 }
 
 /** what the pool does with the songs that are in no playlist. */
-enum class LooseSongs(val label: String) { Show("Все"), Hide("Скрыть"), Only("Только они") }
+enum class LooseSongs(private val labelKey: String) {
+    Show("all"), Hide("hide"), Only("only_these");
+
+    val label: String get() = tr(labelKey)
+}

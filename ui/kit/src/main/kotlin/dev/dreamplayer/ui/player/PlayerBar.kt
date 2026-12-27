@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -51,6 +52,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.theme.Dream
 import kotlin.math.abs
@@ -78,6 +80,10 @@ fun PlayerBar(
     onNext: () -> Unit,
     onOpen: () -> Unit,
     onMenu: () -> Unit,
+    showRepeat: Boolean,
+    showShuffle: Boolean,
+    shuffled: Boolean,
+    onShuffle: () -> Unit,
     repeatOne: Boolean = false,
     onRepeat: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -96,7 +102,7 @@ fun PlayerBar(
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .clickable(onClick = onMenu),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Tune, contentDescription = "Меню") }
+            ) { Icon(Icons.Filled.Tune, contentDescription = tr("menu")) }
 
             when (mode) {
                 PlayerBarMode.Buttons -> {
@@ -117,15 +123,16 @@ fun PlayerBar(
                             .padding(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RepeatButton(repeatOne, enabled, onRepeat)
+                        if (showShuffle) ShuffleButton(shuffled, enabled, onShuffle)
+                        if (showRepeat) RepeatButton(repeatOne, enabled, onRepeat)
                         IconButton(onClick = onPrevious, enabled = enabled, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Filled.SkipPrevious, contentDescription = "Предыдущая")
+                            Icon(Icons.Filled.SkipPrevious, contentDescription = tr("previous"))
                         }
                         FilledIconButton(onClick = onPlayPause, enabled = enabled, modifier = Modifier.size(40.dp)) {
-                            Icon(if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = "Пауза / воспроизведение")
+                            Icon(if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = tr("pause_play"))
                         }
                         IconButton(onClick = onNext, enabled = enabled, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Filled.SkipNext, contentDescription = "Следующая")
+                            Icon(Icons.Filled.SkipNext, contentDescription = tr("next"))
                         }
                     }
                 }
@@ -138,10 +145,22 @@ fun PlayerBar(
                         onNext,
                         Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
                     )
-                    RepeatButton(repeatOne, enabled, onRepeat, Modifier.padding(horizontal = 2.dp))
+                    if (showShuffle) ShuffleButton(shuffled, enabled, onShuffle)
+                    if (showRepeat) RepeatButton(repeatOne, enabled, onRepeat, Modifier.padding(horizontal = 2.dp))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShuffleButton(on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        Icon(
+            Icons.Filled.Shuffle,
+            contentDescription = if (on) tr("restore_order") else tr("shuffle_queue"),
+            tint = if (on) Dream.colors.playing else Dream.colors.muted,
+        )
     }
 }
 
@@ -151,7 +170,7 @@ private fun RepeatButton(on: Boolean, enabled: Boolean, onClick: () -> Unit, mod
     IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(40.dp)) {
         Icon(
             if (on) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-            contentDescription = if (on) "Зацикливание включено" else "Зациклить песню",
+            contentDescription = if (on) tr("repeat_enabled") else tr("repeat_song"),
             tint = if (on) Dream.colors.playing else Dream.colors.muted,
         )
     }
@@ -171,7 +190,7 @@ private fun SongText(track: Track?, isPaused: Boolean?, modifier: Modifier) {
         }
         Column(Modifier.weight(1f)) {
             Text(
-                track?.title ?: "Выберите песню",
+                track?.title ?: tr("select_a_song"),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

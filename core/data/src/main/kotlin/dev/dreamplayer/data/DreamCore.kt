@@ -1,6 +1,7 @@
 package dev.dreamplayer.data
 
 import android.content.Context
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.InitStatus
 import dev.dreamplayer.model.LogSource
 import dev.dreamplayer.model.StatusKind
@@ -15,6 +16,7 @@ import java.io.File
  * directories and wires the repositories together.
  */
 class DreamCore private constructor(context: Context) {
+    val languages = Languages(context)
     private val scope = CoroutineScope(SupervisorJob())
     /** every call into the core, its events and the messages to the user. */
     val log = CoreLog()
@@ -54,12 +56,12 @@ class DreamCore private constructor(context: Context) {
         val code = rt.native.init(context, paths.cache.path, paths.config.path, paths.data.path, paths.music.path, true)
         initError = when (code) {
             InitStatus.OK, InitStatus.ALREADY_INITIALIZED -> null
-            else -> "ядро не запустилось: ${describeInit(code)}"
+            else -> tr("core_startup_failed", describeInit(code))
         }
         previousCrash?.let { log.add(LogSource.Event, StatusKind.Warn, it) }
         initError?.let { log.add(LogSource.Event, StatusKind.Error, it) }
         if (initError == null) scope.launch(rt.dispatcher) { mods.init() }
-        player = PlayerController(rt, library, scope, status, log)
+        player = PlayerController(rt, library, scope, status, log, settings)
         exchange = ExchangeRepository(context, rt, paths, library, log, covers)
         sync = SyncRepository(context, rt, library, exchange, status, log, scope)
         files = TrackFiles(context, rt, library, player, status)
@@ -98,7 +100,7 @@ class DreamCore private constructor(context: Context) {
             runCatching { log.renameTo(File(dataDir, "core_panic.prev.log").apply { delete() }) }
             // `<unix secs> [UNCAUGHT] thread '…' panicked at …: message`
             val last = lines.lastOrNull { "[UNCAUGHT]" in it } ?: return null
-            return "в прошлом запуске ядро аварийно завершилось: ${last.substringAfter("[UNCAUGHT] ").take(300)}"
+            return tr("core_crashed_on_the_previous_launch", last.substringAfter("[UNCAUGHT] ").take(300))
         }
 
         @Volatile

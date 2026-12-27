@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.ui.theme.Dream
 
 /**
@@ -39,7 +40,7 @@ fun <T> DreamList(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     header: (@Composable () -> Unit)? = null,
-    emptyText: String = "пусто",
+    emptyText: String = tr("empty"),
     bottomPadding: PaddingValues = PaddingValues(bottom = 16.dp),
     /** a list whose rows are reordered by dragging ([rememberReorderState]). */
     reorder: ReorderState? = null,

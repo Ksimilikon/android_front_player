@@ -33,8 +33,8 @@ android {
     if (withMods) packaging.jniLibs.useLegacyPackaging = true
     defaultConfig {
         applicationId = "dev.dreamplayer"
-        versionCode = 4
-        versionName = "0.3"
+        versionCode = 5
+        versionName = "0.31"
         buildConfigField("String", "CORE_VERSION", "\"$coreVersion\"")
         // only the ABIs the core .so is built for (dream.abis): on any other
         // the app would install and crash on System.loadLibrary.

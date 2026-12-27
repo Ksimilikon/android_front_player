@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
+import dev.dreamplayer.common.formatDuration
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.filterTracks
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.ConfirmDialog
@@ -56,6 +59,7 @@ fun PlaylistTab(core: DreamCore, nav: Navigator, playlistName: String, focus: In
     val playlist = library.find(playlistName)
     val tracks = playlist?.tracks.orEmpty()
     val isPool = playlist?.isPool ?: false
+    val duration = remember(tracks) { formatDuration(tracks.sumOf { it.durationS }) }
     val playingHere = playback.queue?.name == playlistName
 
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -66,7 +70,7 @@ fun PlaylistTab(core: DreamCore, nav: Navigator, playlistName: String, focus: In
         if (uri != null) {
             core.launch {
                 val path = core.covers.importCover(uri)
-                if (path != null) core.library.setPlaylistCover(playlistName, path) else core.status.error("не удалось скопировать обложку")
+                if (path != null) core.library.setPlaylistCover(playlistName, path) else core.status.error(tr("could_not_copy_cover"))
             }
         }
     }
@@ -92,11 +96,11 @@ fun PlaylistTab(core: DreamCore, nav: Navigator, playlistName: String, focus: In
             header = {
                 Column {
                     ListHeader(
-                        title = playlistName,
+                        title = if (isPool) tr("all_songs") else playlistName,
                         subtitle = buildString {
-                            append("${tracks.size} песен")
-                            if (playingHere) append(" · играет")
-                            if (playlist == null) append(" · плейлист не найден")
+                            append("${tracks.size} : $duration")
+                            if (playingHere) append(tr("playing"))
+                            if (playlist == null) append(tr("missing_playlist_suffix"))
                         },
                         leading = if (playlist != null && !isPool) {
                             {
@@ -114,21 +118,27 @@ fun PlaylistTab(core: DreamCore, nav: Navigator, playlistName: String, focus: In
                         },
                     ) {
                         IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
-                            Icon(Icons.Filled.Search, contentDescription = "Поиск")
+                            Icon(Icons.Filled.Search, contentDescription = tr("search"))
                         }
                         if (!isPool && playlist != null) {
                             IconButton(onClick = { nav.openEditPlaylist(playlistName) }) {
-                                Icon(Icons.Filled.Tune, contentDescription = "Изменить плейлист")
+                                Icon(Icons.Filled.Tune, contentDescription = tr("edit_playlist"))
                             }
                         }
+                        IconButton(
+                            onClick = { core.player.playPlaylist(playlistName, 0, shuffle = true); nav.openPlaying() },
+                            enabled = tracks.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Filled.Shuffle, contentDescription = tr("shuffle_play"))
+                        }
                         IconButton(onClick = { core.player.playPlaylist(playlistName, 0); nav.openPlaying() }, enabled = tracks.isNotEmpty()) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Воспроизвести с начала")
+                            Icon(Icons.Filled.PlayArrow, contentDescription = tr("play_from_start"))
                         }
                     }
                     if (searching) SearchBox(query, { query = it })
                 }
             },
-            emptyText = if (searching) "ничего не найдено" else "в плейлисте нет песен",
+            emptyText = if (searching) tr("no_results") else tr("playlist_has_no_songs"),
         ) { _, i ->
             val t = tracks[i]
             TrackRow(
@@ -139,10 +149,10 @@ fun PlaylistTab(core: DreamCore, nav: Navigator, playlistName: String, focus: In
                 menu = buildList {
                     add(playNextAction(core, t))
                     addAll(trackInfoActions(nav, t))
-                    if (!isPool) add(MenuAction("Удалить из плейлиста", Icons.Filled.Delete, danger = true) { removing = i })
+                    if (!isPool) add(MenuAction(tr("remove_from_playlist"), Icons.Filled.Delete, danger = true) { removing = i })
                     // the pool is the whole library: here a song can go from the device itself.
                     if (isPool) {
-                        add(MenuAction("Удалить с устройства", Icons.Filled.DeleteForever, danger = true, enabled = t.path != null) {
+                        add(MenuAction(tr("delete_device_action"), Icons.Filled.DeleteForever, danger = true, enabled = t.path != null) {
                             deleteFromDevice(listOf(t))
                         })
                     }
@@ -162,9 +172,9 @@ fun PlaylistTab(core: DreamCore, nav: Navigator, playlistName: String, focus: In
 
     removing?.let { i ->
         ConfirmDialog(
-            title = "Удалить из плейлиста?",
-            text = "«${tracks.getOrNull(i)?.title}» будет удалён из «$playlistName» в библиотеке.",
-            confirmLabel = "Удалить",
+            title = tr("confirm_remove_song"),
+            text = tr("will_be_removed_from_in_the_library", tracks.getOrNull(i)?.title, playlistName),
+            confirmLabel = tr("delete"),
             onConfirm = {
                 val ids = tracks.filterIndexed { j, _ -> j != i }.mapNotNull(Track::id)
                 core.launch { core.library.savePlaylist(playlistName, ids) }
@@ -180,11 +190,11 @@ private const val FLASH_MS = 1500L
 
 /** "play next": the song goes into the queue right after the playing one. */
 internal fun playNextAction(core: DreamCore, t: Track): MenuAction =
-    MenuAction("Играть следом", Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(t), t.title) }
+    MenuAction(tr("play_next"), Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(t), t.title) }
 
 /** Common actions for tracks in a playlist or in the queue. */
 internal fun trackInfoActions(nav: Navigator, t: Track): List<MenuAction> = listOf(
     addToPlaylistAction(nav, t),
-    MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(t) },
-    MenuAction("Изменить метаданные", Icons.Filled.Edit, enabled = t.id != null) { nav.openEditMeta(t) },
+    MenuAction(tr("details"), Icons.Filled.Info) { nav.openSong(t) },
+    MenuAction(tr("edit_metadata"), Icons.Filled.Edit, enabled = t.id != null) { nav.openEditMeta(t) },
 )

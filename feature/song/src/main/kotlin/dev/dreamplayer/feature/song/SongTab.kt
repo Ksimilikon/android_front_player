@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.formatDuration
 import dev.dreamplayer.common.percent
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Library
 import dev.dreamplayer.model.Track
@@ -83,7 +84,7 @@ fun SongTab(core: DreamCore, nav: Navigator, track: Track) {
             if (t.invalid) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = Dream.colors.warn, modifier = Modifier.size(16.dp))
-                    Text(" файл недоступен", color = Dream.colors.warn, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("unavailable_suffix"), color = Dream.colors.warn, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -94,22 +95,22 @@ fun SongTab(core: DreamCore, nav: Navigator, track: Track) {
             PlayHere(core, library, t, playback.queue?.tracks)
         }
 
-        SectionTitle("Метаданные")
-        InfoLine("Альбом", t.album ?: "—")
-        InfoLine("Жанры", t.genres.joinToString(", ").ifEmpty { "—" })
-        InfoLine("Метка", t.label ?: "—")
+        SectionTitle(tr("metadata_section"))
+        InfoLine(tr("album"), t.album ?: "—")
+        InfoLine(tr("genres"), t.genres.joinToString(", ").ifEmpty { "—" })
+        InfoLine(tr("label"), t.label ?: "—")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InfoLine("Цвет", t.color?.id ?: "—", Modifier.weight(1f))
+            InfoLine(tr("color"), t.color?.let { tr("color_${it.id}") } ?: "—", Modifier.weight(1f))
             t.color?.let { Box(Modifier.padding(end = 16.dp).size(14.dp).background(it.display(), CircleShape)) }
         }
         InPlaylists(library, t, nav)
-        SectionTitle("Файл")
-        InfoLine("Длительность", formatDuration(t.durationS))
-        InfoLine("Битрейт", "${t.bitrate} kbps")
-        InfoLine("Частота", "${t.sampleRate} Hz")
-        InfoLine("Прослушиваний", t.listenCount.toString())
-        InfoLine("Путь", t.path ?: "—")
-        InfoLine("Обложка", t.coverArt ?: if (t.path != null) "встроенная / нет" else "—")
+        SectionTitle(tr("file"))
+        InfoLine(tr("duration"), formatDuration(t.durationS))
+        InfoLine(tr("bitrate"), tr("kbps", t.bitrate))
+        InfoLine(tr("sample_rate"), tr("hz", t.sampleRate))
+        InfoLine(tr("play_count"), t.listenCount.toString())
+        InfoLine(tr("path"), t.path ?: "—")
+        InfoLine(tr("cover"), t.coverArt ?: if (t.path != null) tr("embedded_none") else "—")
 
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         OutlinedButton(
@@ -119,7 +120,7 @@ fun SongTab(core: DreamCore, nav: Navigator, track: Track) {
         ) {
             Icon(Icons.Filled.Edit, contentDescription = null)
             Spacer(Modifier.size(8.dp))
-            Text("Изменить метаданные")
+            Text(tr("edit_metadata"))
         }
         RereadTags(core, t)
     }
@@ -136,10 +137,10 @@ private fun InPlaylists(library: Library, t: Track, nav: Navigator) {
         val at = p.tracks.withIndex().filter { it.value.id == id }.map { it.index + 1 }
         if (at.isEmpty()) null else Triple(p, at, p.tracks.size)
     }
-    SectionTitle("В плейлистах")
+    SectionTitle(tr("in_playlists"))
     if (found.isEmpty()) {
         Text(
-            "ни в одном плейлисте",
+            tr("outside_all_playlists"),
             style = MaterialTheme.typography.bodyMedium,
             color = Dream.colors.muted,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -149,7 +150,7 @@ private fun InPlaylists(library: Library, t: Track, nav: Navigator) {
     for ((p, at, size) in found) {
         ListRow(
             title = p.name,
-            subtitle = (if (at.size == 1) "позиция ${at[0]} из $size" else "позиции ${at.joinToString(", ")} из $size"),
+            subtitle = (if (at.size == 1) tr("position_of", at[0], size) else tr("positions_of", at.joinToString(", "), size)),
             leading = { PlaylistCover(p, Modifier.size(40.dp)) },
             // to the song in it (its first place there).
             onClick = { nav.openPlaylist(p.name, focus = at[0] - 1) },
@@ -182,7 +183,7 @@ private fun RereadTags(core: DreamCore, t: Track) {
             Icon(Icons.Filled.Refresh, contentDescription = null)
         }
         Spacer(Modifier.size(8.dp))
-        Text("Перечитать теги из файла")
+        Text(tr("reload_tags_from_file"))
     }
 }
 
@@ -272,6 +273,6 @@ private fun PlayHere(core: DreamCore, library: Library, t: Track, queue: List<Tr
     ) {
         Icon(Icons.Filled.PlayArrow, contentDescription = null)
         Spacer(Modifier.size(8.dp))
-        Text("Воспроизвести")
+        Text(tr("play"))
     }
 }

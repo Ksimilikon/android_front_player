@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.LogEntry
 import dev.dreamplayer.model.LogSource
@@ -47,12 +48,14 @@ import java.util.Date
 import java.util.Locale
 
 /** which lines the tab shows. */
-private enum class LogFilter(val title: String, val accepts: (LogEntry) -> Boolean) {
-    All("Все", { true }),
-    Calls("Вызовы", { it.source == LogSource.Call }),
-    Events("События", { it.source == LogSource.Event || it.source == LogSource.System }),
-    Messages("Сообщения", { it.source == LogSource.Status }),
-    Problems("Ошибки", { it.kind == StatusKind.Warn || it.kind == StatusKind.Error }),
+private enum class LogFilter(private val titleKey: String, val accepts: (LogEntry) -> Boolean) {
+    All("all", { true }),
+    Calls("calls", { it.source == LogSource.Call }),
+    Events("events", { it.source == LogSource.Event || it.source == LogSource.System }),
+    Messages("messages", { it.source == LogSource.Status }),
+    Problems("errors", { it.kind == StatusKind.Warn || it.kind == StatusKind.Error });
+
+    val title: String get() = tr(titleKey)
 }
 
 /**
@@ -83,21 +86,21 @@ fun LogsTab(core: DreamCore) {
         items = view,
         key = { _, e -> e.id },
         state = list,
-        emptyText = "записей нет",
+        emptyText = tr("no_entries"),
         header = {
             Column {
                 ListHeader(
-                    title = "Логи ядра",
-                    subtitle = "${view.size} из ${entries.size}",
+                    title = tr("core_logs"),
+                    subtitle = tr("of", view.size, entries.size),
                 ) {
                     IconButton(onClick = {
                         val text = view.joinToString("\n", transform = ::plain)
                         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("dream player log", text))) }
                     }) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать")
+                        Icon(Icons.Filled.ContentCopy, contentDescription = tr("copy"))
                     }
                     IconButton(onClick = { clearing = true }) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Очистить")
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = tr("clear_log_action"))
                     }
                 }
                 Row(
@@ -115,9 +118,9 @@ fun LogsTab(core: DreamCore) {
 
     if (clearing) {
         ConfirmDialog(
-            title = "Очистить логи?",
-            text = "Все записи будут удалены.",
-            confirmLabel = "Очистить",
+            title = tr("clear_logs"),
+            text = tr("all_entries_will_be_deleted"),
+            confirmLabel = tr("clear_log_action"),
             onConfirm = { core.log.clear() },
             onDismiss = { clearing = false },
         )

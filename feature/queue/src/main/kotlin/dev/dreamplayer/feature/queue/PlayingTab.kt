@@ -21,6 +21,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import dev.dreamplayer.common.formatDuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.filterTracks
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Library
 import dev.dreamplayer.model.Queue
@@ -71,9 +74,16 @@ fun PlayingTab(core: DreamCore, nav: Navigator) {
 
     // the filtered view keeps the real indices (for playback / moves).
     val view = if (searching) filterTracks(tracks, query) else tracks.indices.toList()
-    // the entries' own keys: a copy of a song keeps its key through moves.
+    val duration = remember(tracks) { formatDuration(tracks.sumOf { it.durationS }) }
+    // The same song can appear twice. Each entry keeps its key through moves.
     val keys = queue?.entryKeys?.takeIf { it.size == tracks.size } ?: Queue.newEntryKeys(tracks.size)
     val list = rememberLazyListState()
+    LaunchedEffect(queue?.originalOrder != null) {
+        val selected = view.indexOf(queue?.current ?: -1)
+        if (selected >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == selected }) {
+            list.scrollToItem(selected)
+        }
+    }
     val reorder = rememberReorderState(list) { from, to -> core.player.move(from, to) }
 
     Column(Modifier.fillMaxSize()) {
@@ -85,25 +95,25 @@ fun PlayingTab(core: DreamCore, nav: Navigator) {
             header = {
                 Column {
                     ListHeader(
-                        title = queue?.name ?: "Ничего не играет",
-                        subtitle = queue?.let { "${tracks.size} песен · очередь" },
+                        title = if (queue?.isPool == true) tr("all_songs") else queue?.name ?: tr("nothing_playing"),
+                        subtitle = queue?.let { "${tracks.size} : $duration" },
                     ) {
                         IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
-                            Icon(Icons.Filled.Search, contentDescription = "Поиск")
+                            Icon(Icons.Filled.Search, contentDescription = tr("search"))
                         }
                         if (queue != null) {
                             IconButton(onClick = { saving = true }, enabled = tracks.isNotEmpty()) {
-                                Icon(Icons.Filled.Save, contentDescription = "Сохранить очередь как плейлист")
+                                Icon(Icons.Filled.Save, contentDescription = tr("save_queue_as_playlist"))
                             }
                             IconButton(onClick = { nav.openPlaylist(queue.name) }) {
-                                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Открыть плейлист")
+                                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = tr("open_playlist"))
                             }
                         }
                     }
                     if (searching) SearchBox(query, { query = it })
                 }
             },
-            emptyText = if (searching) "ничего не найдено" else "очередь пуста",
+            emptyText = if (searching) tr("no_results") else tr("queue_empty"),
         ) { _, i ->
             val t = tracks[i]
             val isPool = queue?.isPool ?: false
@@ -119,16 +129,16 @@ fun PlayingTab(core: DreamCore, nav: Navigator) {
                 menu = buildList {
                     // already in the queue: it moves right after the playing one.
                     val cur = queue?.current ?: -1
-                    add(MenuAction("Играть следом", Icons.Filled.QueuePlayNext, enabled = cur >= 0 && i != cur && i != cur + 1) {
+                    add(MenuAction(tr("play_next"), Icons.Filled.QueuePlayNext, enabled = cur >= 0 && i != cur && i != cur + 1) {
                         core.player.move(i, if (i < cur) cur else cur + 1)
                     })
                     addAll(trackInfoActions(nav, t))
                     // temporary: the queue only, not written to the db.
-                    add(MenuAction("На позицию…", Icons.Filled.SwapVert) { moving = i })
-                    add(MenuAction("Убрать из очереди", Icons.Filled.PlaylistRemove) { core.player.remove(i, fromDb = false) })
-                    if (!isPool && queue?.temporary != true) add(MenuAction("Удалить из плейлиста", Icons.Filled.Delete, danger = true) { removing = i })
+                    add(MenuAction(tr("move_to_position"), Icons.Filled.SwapVert) { moving = i })
+                    add(MenuAction(tr("remove_from_queue"), Icons.Filled.PlaylistRemove) { core.player.remove(i, fromDb = false) })
+                    if (!isPool && queue?.temporary != true) add(MenuAction(tr("remove_from_playlist"), Icons.Filled.Delete, danger = true) { removing = i })
                     if (isPool) {
-                        add(MenuAction("Удалить с устройства", Icons.Filled.DeleteForever, danger = true, enabled = t.path != null) {
+                        add(MenuAction(tr("delete_device_action"), Icons.Filled.DeleteForever, danger = true, enabled = t.path != null) {
                             deleteFromDevice(listOf(t))
                         })
                     }
@@ -154,9 +164,9 @@ fun PlayingTab(core: DreamCore, nav: Navigator) {
     }
     removing?.let { i ->
         ConfirmDialog(
-            title = "Удалить из плейлиста?",
-            text = "«${tracks.getOrNull(i)?.title}» будет удалён из «${queue?.name}» в библиотеке.",
-            confirmLabel = "Удалить",
+            title = tr("confirm_remove_song"),
+            text = tr("will_be_removed_from_in_the_library", tracks.getOrNull(i)?.title, queue?.name),
+            confirmLabel = tr("delete"),
             onConfirm = { core.player.remove(i, fromDb = true) },
             onDismiss = { removing = null },
         )
@@ -176,15 +186,15 @@ private fun SaveQueueDialog(from: String?, names: List<String>, onSave: (String)
     val overwrite = trimmed in names
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Сохранить очередь") },
+        title = { Text(tr("save_queue")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Название плейлиста") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr("playlist_name")) }, singleLine = true)
                 Text(
                     when {
-                        trimmed == Library.POOL_NAME -> "так называется список всех песен"
-                        overwrite -> "«$trimmed» будет перезаписан порядком очереди"
-                        trimmed.isNotEmpty() -> "будет создан новый плейлист; очередь продолжит играть уже из него"
+                        trimmed == Library.POOL_NAME -> tr("this_name_is_reserved_for_all_songs")
+                        overwrite -> tr("will_be_overwritten_with_the_queue_order", trimmed)
+                        trimmed.isNotEmpty() -> tr("a_new_playlist_will_be_created_and")
                         else -> ""
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -193,8 +203,8 @@ private fun SaveQueueDialog(from: String?, names: List<String>, onSave: (String)
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onDismiss(); onSave(trimmed) }) { Text(if (overwrite) "Перезаписать" else "Сохранить") }
+            TextButton(enabled = valid, onClick = { onDismiss(); onSave(trimmed) }) { Text(if (overwrite) tr("overwrite") else tr("save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("cancel")) } },
     )
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.PlaylistCover
@@ -47,15 +48,15 @@ fun AddToPlaylistDialog(core: DreamCore, track: Track, onAdd: (Set<String>) -> U
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Добавить в плейлист") },
+        title = { Text(tr("add_to_playlist")) },
         text = {
             Column {
                 Text(track.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        playlists.isEmpty() -> "Нет плейлистов"
-                        selecting -> "Выбрано ${availableSelection.size}"
-                        else -> "Удерживайте плейлист, чтобы выбрать несколько"
+                        playlists.isEmpty() -> tr("no_playlists")
+                        selecting -> tr("selection_count", availableSelection.size)
+                        else -> tr("hold_a_playlist_to_select_multiple")
                     },
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                     style = MaterialTheme.typography.bodyMedium,
@@ -68,7 +69,7 @@ fun AddToPlaylistDialog(core: DreamCore, track: Track, onAdd: (Set<String>) -> U
                         val checked = name in availableSelection
                         ListItem(
                             headlineContent = { Text(name) },
-                            supportingContent = if (present) ({ Text("Уже в плейлисте") }) else null,
+                            supportingContent = if (present) ({ Text(tr("already_in_playlist")) }) else null,
                             leadingContent = { PlaylistCover(playlist, Modifier.size(40.dp)) },
                             trailingContent = if (selecting && !present) {
                                 { Checkbox(checked = checked, onCheckedChange = null) }
@@ -83,7 +84,7 @@ fun AddToPlaylistDialog(core: DreamCore, track: Track, onAdd: (Set<String>) -> U
                                             selectedNames = setOf(name)
                                         }
                                     },
-                                    onLongClickLabel = "Выбрать несколько плейлистов",
+                                    onLongClickLabel = tr("select_multiple_playlists"),
                                     onClick = {
                                         if (selecting) {
                                             selectedNames = if (checked) selectedNames - name else selectedNames + name
@@ -100,10 +101,10 @@ fun AddToPlaylistDialog(core: DreamCore, track: Track, onAdd: (Set<String>) -> U
         confirmButton = {
             if (selecting) {
                 Button(onClick = { onAdd(availableSelection) }, enabled = availableSelection.isNotEmpty()) {
-                    Text("Подтвердить")
+                    Text(tr("confirm"))
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("cancel")) } },
     )
 }

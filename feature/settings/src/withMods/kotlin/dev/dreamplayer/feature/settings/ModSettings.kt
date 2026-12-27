@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.ui.form.FormDropdown
 import dev.dreamplayer.ui.form.FormSwitch
@@ -60,7 +61,7 @@ private fun modList(core: DreamCore): JSONArray {
 
 @Composable
 internal fun ModMenu(core: DreamCore, nav: Navigator, onDone: () -> Unit) {
-    Action("Моды", "Управление встроенными модами", Icons.Filled.Extension) { nav.openMods(); onDone() }
+    Action(tr("mods"), tr("manage_built_in_mods"), Icons.Filled.Extension) { nav.openMods(); onDone() }
     val mods = modList(core)
     for (m in 0 until mods.length()) {
         val mod = mods.getJSONObject(m)
@@ -85,7 +86,7 @@ fun ModManagerTab(core: DreamCore) {
             FormSwitch(mod.getString("name") + " " + mod.getString("version"), state != 0, { enabled ->
                 core.launch { core.mods.change(mod.getString("id"), -1, 0, if (enabled) 1 else 0) }
             }, description = mod.getString("description"))
-            val failure = mod.getString("error").ifBlank { if (state == 2) "Сбой мода" else "" }
+            val failure = mod.getString("error").ifBlank { if (state == 2) tr("mod_failure") else "" }
             if (failure.isNotEmpty()) ModError(failure)
         }
     }
@@ -102,7 +103,7 @@ fun ModTab(core: DreamCore, id: String, t: Int) {
         val mod = (0 until mods.length()).map(mods::getJSONObject).find { it.getString("id") == id }
         val rows = mod?.getJSONArray("tabs")?.optJSONObject(t)?.getJSONArray("rows")
         if (rows == null) {
-            if (mod != null) ModError("Вкладка недоступна. Проверьте состояние мода в меню «Моды».")
+            if (mod != null) ModError(tr("tab_unavailable_check_the_mod_status_under"))
             return@Column
         }
         for (i in 0 until rows.length()) {

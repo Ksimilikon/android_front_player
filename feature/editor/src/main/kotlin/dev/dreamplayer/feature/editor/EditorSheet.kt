@@ -43,6 +43,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.ui.CoverImage
 import dev.dreamplayer.ui.form.FormTextField
 import dev.dreamplayer.ui.theme.Dream
@@ -207,7 +208,7 @@ internal fun NameCoverSheet(
                 .alpha(fraction),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FormTextField("Название", state.name, { state.name = it })
+            FormTextField(tr("title"), state.name, { state.name = it })
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 CoverImage(
                     coverPath,
@@ -216,11 +217,11 @@ internal fun NameCoverSheet(
                     shape = RoundedCornerShape(12.dp),
                 )
                 Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(onClick = onPickCover) { Text("Выбрать обложку") }
+                    OutlinedButton(onClick = onPickCover) { Text(tr("choose_cover")) }
                     if (state.cover != null) {
-                        TextButton(onClick = { state.cover = null }) { Text("Убрать обложку", color = Dream.colors.error) }
+                        TextButton(onClick = { state.cover = null }) { Text(tr("remove_cover"), color = Dream.colors.error) }
                     } else {
-                        Text("сейчас — обложка первой песни", style = MaterialTheme.typography.bodySmall, color = Dream.colors.muted)
+                        Text(tr("using_the_first_song_s_cover"), style = MaterialTheme.typography.bodySmall, color = Dream.colors.muted)
                     }
                 }
             }

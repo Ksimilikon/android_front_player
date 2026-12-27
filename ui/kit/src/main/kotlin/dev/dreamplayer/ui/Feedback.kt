@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.model.StatusKind
 import dev.dreamplayer.model.StatusMessage
 import dev.dreamplayer.ui.theme.Dream
@@ -95,7 +96,7 @@ fun StatusBanner(message: StatusMessage?, modifier: Modifier = Modifier) {
  * the top banner for warnings and errors: each goes away by itself after
  * [ALERT_MS] (not while the finger holds it) or swiped away (sideways or
  * up). Shows the newest of
- * [alerts]; "ещё N" — older ones, revealed as the newer are dismissed. Tap —
+ * [alerts]; the extra count — older ones, revealed as the newer are dismissed. Tap —
  * [onOpen] (the log with the details).
  */
 @Composable
@@ -194,7 +195,7 @@ private fun SwipeableAlert(m: StatusMessage, more: Int, onDismiss: () -> Unit, o
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
             if (more > 0) {
-                Text("ещё $more", color = Dream.colors.muted, style = MaterialTheme.typography.labelSmall)
+                Text(tr("more", more), color = Dream.colors.muted, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -222,7 +223,7 @@ fun ConfirmDialog(
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirmLabel, color = Dream.colors.error) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("cancel")) } },
     )
 }
 
@@ -248,7 +249,7 @@ fun PositionDialog(size: Int, onConfirm: (index: Int) -> Unit, onDismiss: () -> 
     val target = dev.dreamplayer.common.targetIndex(text, size)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Переместить на позицию") },
+        title = { Text(tr("position_dialog")) },
         text = {
             androidx.compose.material3.OutlinedTextField(
                 value = text,
@@ -261,8 +262,8 @@ fun PositionDialog(size: Int, onConfirm: (index: Int) -> Unit, onDismiss: () -> 
             )
         },
         confirmButton = {
-            TextButton(enabled = target != null, onClick = { onDismiss(); target?.let(onConfirm) }) { Text("Переместить") }
+            TextButton(enabled = target != null, onClick = { onDismiss(); target?.let(onConfirm) }) { Text(tr("move")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("cancel")) } },
     )
 }

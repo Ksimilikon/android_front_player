@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.model.LogSource
 import dev.dreamplayer.model.StatusKind
 
@@ -37,14 +38,14 @@ internal class AudioRouteWatcher(
                 return
             }
             added.firstOrNull(::isExternalOutput)?.let {
-                log.add(LogSource.System, StatusKind.Info, "подключено устройство вывода: ${describe(it)}")
+                log.add(LogSource.System, StatusKind.Info, tr("output_connected", describe(it)))
                 player.onOutputAdded(label(it))
             }
         }
 
         override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) {
             removed.firstOrNull(::isExternalOutput)?.let {
-                log.add(LogSource.System, StatusKind.Info, "отключено устройство вывода: ${describe(it)}")
+                log.add(LogSource.System, StatusKind.Info, tr("output_disconnected", describe(it)))
                 player.onOutputRemoved(label(it), pause = !inCall())
             }
         }
@@ -53,8 +54,8 @@ internal class AudioRouteWatcher(
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
-            log.add(LogSource.System, StatusKind.Info, "система: AUDIO_BECOMING_NOISY")
-            player.onOutputRemoved("наушники", pause = !inCall())
+            log.add(LogSource.System, StatusKind.Info, tr("system_audio_becoming_noisy"))
+            player.onOutputRemoved(tr("headphones"), pause = !inCall())
         }
     }
 
@@ -72,12 +73,12 @@ internal class AudioRouteWatcher(
 
     private fun isExternalOutput(d: AudioDeviceInfo): Boolean = d.isSink && d.type in EXTERNAL
 
-    private fun describe(d: AudioDeviceInfo): String = "${label(d)} (тип ${d.type}, \"${d.productName}\", id ${d.id})"
+    private fun describe(d: AudioDeviceInfo): String = tr("type_id", label(d), d.type, d.productName, d.id)
 
     private fun label(d: AudioDeviceInfo): String = when (d.type) {
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, BLE_HEADSET, BLE_SPEAKER -> d.productName?.toString()?.ifBlank { null } ?: "Bluetooth"
-        AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-аудио"
-        else -> "наушники"
+        AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> tr("usb_audio")
+        else -> tr("headphones")
     }
 
     private companion object {

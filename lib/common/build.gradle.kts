@@ -4,6 +4,8 @@ plugins {
 }
 
 dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation("androidx.compose.runtime:runtime")
     implementation(project(":core:model"))
     testImplementation(libs.kotlin.test)
 }

@@ -1,6 +1,7 @@
 package dev.dreamplayer.data
 
 import android.content.Context
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.CdcStatus
 import dev.dreamplayer.core.ConDevice
 import dev.dreamplayer.core.ConStatus
@@ -59,7 +60,7 @@ internal class CoreCalls(private val log: CoreLog) {
         val n = Native.corePanicCount()
         if (n <= panicsSeen) return null
         panicsSeen = n
-        return Native.coreLastPanic() ?: "нет данных"
+        return Native.coreLastPanic() ?: tr("no_data")
     }
 
     // ── engine ──
@@ -161,7 +162,7 @@ internal class CoreCalls(private val log: CoreLog) {
     fun cdcDecode(data: ByteArray, withAudio: Boolean, withNames: Boolean, withCovers: Boolean): DecodeResult {
         val start = System.nanoTime()
         val res = Native.cdcDecode(data, withAudio, withNames, withCovers)
-        val summary = res.packet?.let { "песен ${it.songs.size}, плейлистов ${it.playlists.size}" }
+        val summary = res.packet?.let { tr("songs_playlists", it.songs.size, it.playlists.size) }
         report(Sys.Cdc, "cdcDecode(${data.size} B, audio=$withAudio)", res.status, summary, start)
         return res
     }
@@ -169,7 +170,7 @@ internal class CoreCalls(private val log: CoreLog) {
     fun cdcImportPrepare(fd: Int, force: Boolean): ImportPrepared {
         val start = System.nanoTime()
         val res = Native.cdcImportPrepare(fd, force)
-        report(Sys.Cdc, "cdcImportPrepare(force=$force)", res.status, "сессия ${res.session}, файлов ${res.files.size}", start)
+        report(Sys.Cdc, "cdcImportPrepare(force=$force)", res.status, tr("session_files", res.session, res.files.size), start)
         return res
     }
 
@@ -285,14 +286,14 @@ internal class CoreCalls(private val log: CoreLog) {
         }
         val outcome = if (status == 0) "OK" + (value?.let { ": $it" } ?: "") else "${sys.describe(status)} [$status]"
         val key = if (merge) call.substringBefore('(') else null
-        log.add(LogSource.Call, kind, "$call → $outcome · $ms мс", merge = key)
+        log.add(LogSource.Call, kind, tr("ms", call, outcome, ms), merge = key)
         // reported through the status: not a new panic for [newPanic].
         if (status == sys.panic) panicsSeen = Native.corePanicCount()
     }
 
     private fun summary(v: Any?): String = when (v) {
         null -> "null"
-        is List<*> -> "${v.size} шт."
+        is List<*> -> tr("items", v.size)
         is String -> q(v)
         else -> v.toString().take(MAX_VALUE)
     }

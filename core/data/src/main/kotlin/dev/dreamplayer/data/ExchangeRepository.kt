@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import dev.dreamplayer.common.humanSize
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.CdcStatus
 import dev.dreamplayer.core.ImportFileKind
 import dev.dreamplayer.core.PACKET_VERSION
@@ -51,7 +52,7 @@ class ExchangeRepository internal constructor(
     /** packs [what] into [target] (a CreateDocument URI); the log lines go to [log]. */
     suspend fun export(target: Uri, what: ExportWhat, flags: ExportFlags, tabLog: (StatusMessage) -> Unit): Boolean {
         val log = tabLog.teed()
-        log(info("упаковка: ${describe(what)} (аудио: ${yes(flags.audio)}, имена: ${yes(flags.names)}, обложки: ${yes(flags.covers)})…"))
+        log(info(tr("packing_audio_names_covers", describe(what), yes(flags.audio), yes(flags.names), yes(flags.covers))))
         var size = 0L
         val code = runCatching {
             resolver.openFileDescriptor(target, "wt")!!.use { pfd ->
@@ -70,10 +71,10 @@ class ExchangeRepository internal constructor(
         }.getOrElse { CdcStatus.WRITE_FAILED }
         if (code != CdcStatus.OK) {
             runCatching { DocumentsContract.deleteDocument(resolver, target) }
-            log(StatusMessage("экспорт не удался: ${describeCdc(code)}", StatusKind.Error))
+            log(StatusMessage(tr("export_failed", describeCdc(code)), StatusKind.Error))
             return false
         }
-        log(StatusMessage("экспортировано ${humanSize(size)}", StatusKind.Ok))
+        log(StatusMessage(tr("exported", humanSize(size)), StatusKind.Ok))
         return true
     }
 
@@ -87,20 +88,20 @@ class ExchangeRepository internal constructor(
         // step 1: the core reads and checks the packet.
         val prepared = runCatching {
             resolver.openFileDescriptor(packet, "r")!!.use { pfd ->
-                log(info("чтение пакета (${humanSize(pfd.statSize)})${if (force) ", принудительно" else ""}…"))
+                log(info(tr("reading_package", humanSize(pfd.statSize), if (force) tr("forced") else "")))
                 rt.call { cdcImportPrepare(pfd.fd, force) }
             }
         }.getOrElse {
-            log(StatusMessage("не удалось открыть пакет: ${it.message}", StatusKind.Error))
+            log(StatusMessage(tr("could_not_open_package", it.message), StatusKind.Error))
             return false
         }
         if (prepared.status != CdcStatus.OK) {
-            log(StatusMessage("импорт отклонён: ${describeCdc(prepared.status)}", StatusKind.Error))
+            log(StatusMessage(tr("import_rejected", describeCdc(prepared.status)), StatusKind.Error))
             return false
         }
         val songs = prepared.files.count { it.kind == ImportFileKind.SONG }
         val covers = prepared.files.size - songs
-        log(info("новых песен: $songs, обложек: $covers → Music/$subdir"))
+        log(info(tr("new_songs_covers_music", songs, covers, subdir)))
 
         // step 2: the files are written by us, the core fills each descriptor.
         val written = mutableListOf<Written>()
@@ -113,7 +114,7 @@ class ExchangeRepository internal constructor(
                 }
             }.getOrElse { Result.failure(it) }
             res.onSuccess(written::add).onFailure {
-                log(StatusMessage("не удалось записать ${f.name}: ${it.message}", StatusKind.Error))
+                log(StatusMessage(tr("could_not_write", f.name, it.message), StatusKind.Error))
                 rollback(written)
                 rt.call { cdcImportCancel(prepared.session) }
                 return false
@@ -124,11 +125,11 @@ class ExchangeRepository internal constructor(
         val code = rt.call { cdcImportCommit(prepared.session, written.map { it.path }.toTypedArray<String?>()) }
         if (code != CdcStatus.OK) {
             rollback(written)
-            log(StatusMessage("импорт не удался: ${describeCdc(code)}", StatusKind.Error))
+            log(StatusMessage(tr("import_failed", describeCdc(code)), StatusKind.Error))
             return false
         }
         library.reload()
-        log(StatusMessage("импортировано: песен $songs, обложек $covers", StatusKind.Ok))
+        log(StatusMessage(tr("imported_songs_covers", songs, covers), StatusKind.Ok))
         return true
     }
 
@@ -161,16 +162,16 @@ class ExchangeRepository internal constructor(
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: return Result.failure(IllegalStateException("MediaStore отказал"))
+        val uri = resolver.insert(collection, values) ?: return Result.failure(IllegalStateException(tr("mediastore_denied_access")))
         val ok = runCatching { resolver.openFileDescriptor(uri, "w")!!.use { pfd -> fill.into(pfd.fd) } }.getOrDefault(false)
         if (!ok) {
             resolver.delete(uri, null, null)
-            return Result.failure(IllegalStateException("не удалось записать"))
+            return Result.failure(IllegalStateException(tr("write_denied")))
         }
         resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         val path = dataPath(uri) ?: run {
             resolver.delete(uri, null, null)
-            return Result.failure(IllegalStateException("неизвестен путь файла"))
+            return Result.failure(IllegalStateException(tr("unknown_file_path")))
         }
         return Result.success(Written(path, uri))
     }
@@ -196,7 +197,7 @@ class ExchangeRepository internal constructor(
         }.getOrDefault(false)
         if (!ok) {
             file.delete()
-            return Result.failure(IllegalStateException("не удалось записать ${file.name}"))
+            return Result.failure(IllegalStateException(tr("write_failed_for", file.name)))
         }
         return Result.success(Written(file.path, null))
     }
@@ -221,11 +222,11 @@ class ExchangeRepository internal constructor(
     }
 
     private fun describe(w: ExportWhat) = when (w) {
-        ExportWhat.Library -> "вся библиотека"
-        is ExportWhat.Playlists -> "плейлистов: ${w.names.size}"
-        is ExportWhat.Tracks -> "треков: ${w.ids.size}"
+        ExportWhat.Library -> tr("entire_library")
+        is ExportWhat.Playlists -> tr("playlist_count", w.names.size)
+        is ExportWhat.Tracks -> tr("tracks", w.ids.size)
     }
 
-    private fun yes(b: Boolean) = if (b) "да" else "нет"
+    private fun yes(b: Boolean) = if (b) tr("yes") else tr("no")
     private fun info(text: String) = StatusMessage(text, StatusKind.Info)
 }

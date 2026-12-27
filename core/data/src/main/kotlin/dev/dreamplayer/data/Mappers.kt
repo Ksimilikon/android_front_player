@@ -1,5 +1,6 @@
 package dev.dreamplayer.data
 
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.TrackMeta
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.model.TrackColor
@@ -7,7 +8,7 @@ import dev.dreamplayer.model.TrackColor
 internal fun TrackMeta.toTrack() = Track(
     id = id,
     path = path,
-    title = title.ifEmpty { path?.substringAfterLast('/') ?: "(без названия)" },
+    title = title.ifEmpty { path?.substringAfterLast('/') ?: tr("untitled") },
     artists = artists,
     album = album,
     genres = genres,

@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.ui.theme.Dream
 import kotlin.math.floor
 
@@ -110,7 +111,7 @@ fun DreamTabRow(
                         )
                         if (t.closable) {
                             IconButton(onClick = { onClose(i) }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Filled.Close, contentDescription = "Закрыть", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Filled.Close, contentDescription = tr("close"), modifier = Modifier.size(14.dp))
                             }
                         }
                     }

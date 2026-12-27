@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.formatDuration
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.data.OrphanView
 import dev.dreamplayer.model.Track
@@ -42,9 +43,9 @@ import dev.dreamplayer.ui.list.addToPlaylistAction
 import dev.dreamplayer.ui.nav.Navigator
 
 private fun OrphanView.label() = when (this) {
-    OrphanView.Unmarked -> "Без пометки"
-    OrphanView.Kept -> "Оставленные"
-    OrphanView.All -> "Все"
+    OrphanView.Unmarked -> tr("unmarked")
+    OrphanView.Kept -> tr("kept")
+    OrphanView.All -> tr("all")
 }
 
 /**
@@ -69,11 +70,11 @@ fun OrphansTab(core: DreamCore, nav: Navigator) {
         header = {
             Column {
                 ListHeader(
-                    title = "Песни вне плейлистов",
-                    subtitle = if (orphans == null) "поиск…" else "${list.size} песен",
+                    title = tr("songs_outside_playlists"),
+                    subtitle = if (orphans == null) tr("search_hint") else tr("songs_total", list.size),
                 ) {
                     IconButton(onClick = { delete(list) }, enabled = list.isNotEmpty()) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Удалить показанные с устройства")
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = tr("delete_displayed_songs_from_device"))
                     }
                 }
                 Row(
@@ -87,34 +88,34 @@ fun OrphansTab(core: DreamCore, nav: Navigator) {
             }
         },
         emptyText = when {
-            orphans == null -> "поиск…"
-            view == OrphanView.Kept -> "нет оставленных песен"
-            else -> "все песни входят в плейлисты"
+            orphans == null -> tr("search_hint")
+            view == OrphanView.Kept -> tr("no_kept_songs")
+            else -> tr("all_songs_belong_to_playlists")
         },
     ) { _, t ->
         ListRow(
             title = t.title,
             subtitle = listOfNotNull(
-                t.path ?: "путь неизвестен",
+                t.path ?: tr("unknown_path"),
                 formatDuration(t.durationS),
-                "оставлена".takeIf { t.ignoreOrphan },
+                tr("marked_kept").takeIf { t.ignoreOrphan },
             ).joinToString(" · "),
             dimmed = t.invalid,
             leading = { CoverImage(t.coverArt, t.path, Modifier.size(40.dp), shape = RoundedCornerShape(6.dp)) },
             menu = listOf(
                 playNextAction(core, t),
                 addToPlaylistAction(nav, t),
-                MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(t) },
+                MenuAction(tr("details"), Icons.Filled.Info) { nav.openSong(t) },
                 if (t.ignoreOrphan) {
-                    MenuAction("Снова показывать в сборщике", Icons.Filled.Visibility, enabled = t.id != null) {
+                    MenuAction(tr("include_in_cleanup_again"), Icons.Filled.Visibility, enabled = t.id != null) {
                         core.launch { core.library.setKeepOrphan(t, keep = false) }
                     }
                 } else {
-                    MenuAction("Не показывать в сборщике", Icons.Filled.VisibilityOff, enabled = t.id != null) {
+                    MenuAction(tr("hide_from_cleanup"), Icons.Filled.VisibilityOff, enabled = t.id != null) {
                         core.launch { core.library.setKeepOrphan(t, keep = true) }
                     }
                 },
-                MenuAction("Удалить с устройства", Icons.Filled.Delete, danger = true) { delete(listOf(t)) },
+                MenuAction(tr("delete_device_action"), Icons.Filled.Delete, danger = true) { delete(listOf(t)) },
             ),
             onClick = { nav.openSong(t) },
         )

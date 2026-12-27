@@ -1,6 +1,7 @@
 package dev.dreamplayer.data
 
 import dev.dreamplayer.common.moved
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.EngineStatus
 import dev.dreamplayer.core.TrackEndListener
 import dev.dreamplayer.model.Library
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,7 @@ class PlayerController internal constructor(
     private val scope: CoroutineScope,
     private val status: StatusBus,
     private val log: CoreLog,
+    private val settings: AppSettings,
 ) {
     private val native = rt.native
 
@@ -46,9 +49,8 @@ class PlayerController internal constructor(
         // the core reports the natural end of a track on its audio thread.
         native.setTrackEndListener(
             TrackEndListener {
-                log.add(LogSource.Event, StatusKind.Info, "ядро: трек доиграл")
-                // looped: the same song again; otherwise the next one.
-                launch { if (state.value.repeatOne) playCurrent() else stepTrack(+1) }
+                log.add(LogSource.Event, StatusKind.Info, tr("core_track_finished"))
+                launch { onTrackEnd() }
             },
         )
         launch { state.update { it.copy(masterVolume = native.engineGetVolumeMaster().or(it.masterVolume)) } }
@@ -60,14 +62,14 @@ class PlayerController internal constructor(
     // ───────────────────────── queue ─────────────────────────
 
     /** starts playlist [name] from track [start]. */
-    fun playPlaylist(name: String, start: Int) = launch {
+    fun playPlaylist(name: String, start: Int, shuffle: Boolean = false) = launch {
         val pl = library.library.value.find(name)
         if (pl == null || pl.tracks.isEmpty()) {
-            status.warn("плейлист пуст")
+            status.warn(tr("playlist_empty"))
             return@launch
         }
         val queue = Queue(pl.name, pl.isPool, pl.tracks, start.coerceIn(0, pl.tracks.lastIndex))
-        state.update { it.copy(queue = queue) }
+        state.update { it.copy(queue = if (shuffle) queue.shuffle(keepCurrent = false) else queue) }
         playCurrent()
     }
 
@@ -83,16 +85,8 @@ class PlayerController internal constructor(
             startTemporary(tracks, name)
             return@launch
         }
-        val at = (q.current + 1).coerceAtMost(q.tracks.size)
-        state.update {
-            it.copy(
-                queue = q.copy(
-                    tracks = q.tracks.take(at) + tracks + q.tracks.drop(at),
-                    entryKeys = q.entryKeys.take(at) + Queue.newEntryKeys(tracks.size) + q.entryKeys.drop(at),
-                ),
-            )
-        }
-        status.info(if (tracks.size == 1) "следом: ${tracks[0].title}" else "следом: $name (${tracks.size} песен)")
+        state.update { it.copy(queue = q.insertNext(tracks)) }
+        status.info(if (tracks.size == 1) tr("up_next", tracks[0].title) else tr("up_next_songs", name, tracks.size))
     }
 
     /** puts [tracks] at the end of the queue (after the playing playlist); nothing playing — as [playNext]. */
@@ -103,8 +97,17 @@ class PlayerController internal constructor(
             startTemporary(tracks, name)
             return@launch
         }
-        state.update { it.copy(queue = q.copy(tracks = q.tracks + tracks, entryKeys = q.entryKeys + Queue.newEntryKeys(tracks.size))) }
-        status.info("после очереди: $name (${tracks.size} песен)")
+        val keys = Queue.newEntryKeys(tracks.size)
+        state.update {
+            it.copy(
+                queue = q.copy(
+                    tracks = q.tracks + tracks,
+                    entryKeys = q.entryKeys + keys,
+                    originalOrder = q.originalOrder?.plus(keys),
+                ),
+            )
+        }
+        status.info(tr("after_queue_songs", name, tracks.size))
     }
 
     /**
@@ -136,6 +139,13 @@ class PlayerController internal constructor(
     fun toggleRepeatOne() {
         state.update { it.copy(repeatOne = !it.repeatOne) }
     }
+    fun toggleShuffle() = launch {
+        state.update { state ->
+            val queue = state.queue ?: return@update state
+            state.copy(queue = if (queue.originalOrder == null) queue.shuffle(keepCurrent = true) else queue.restoreOrder())
+        }
+    }
+
     fun previous() = launch { stepTrack(-1) }
 
     /** moves a queue track (temporarily, not written to the db); playback goes on. */
@@ -167,7 +177,7 @@ class PlayerController internal constructor(
         val q = state.value.queue ?: return@launch
         if (index !in q.tracks.indices) return@launch
         if (fromDb && (q.isPool || q.temporary)) {
-            status.warn("из пула нельзя удалить через плейлист")
+            status.warn(tr("cannot_remove_songs_from_all_songs_through"))
             return@launch
         }
         val removed = q.tracks[index]
@@ -177,7 +187,14 @@ class PlayerController internal constructor(
         // the db list without the track: the coming library refresh sees no change.
         val sourceIds = if (fromDb) q.sourceIds.toMutableList().apply { removed.id?.let(::remove) } else q.sourceIds
         val keys = q.entryKeys.toMutableList().apply { if (index in indices) removeAt(index) }
-        state.update { it.copy(queue = q.copy(tracks = tracks, current = current, sourceIds = sourceIds, entryKeys = keys)) }
+        val remaining = q.copy(
+            tracks = tracks,
+            current = current,
+            sourceIds = sourceIds,
+            entryKeys = keys,
+            originalOrder = q.originalOrder?.minus(q.entryKeys[index]),
+        )
+        state.update { it.copy(queue = remaining) }
         if (fromDb) removed.id?.let { library.removeFromPlaylist(q.name, it) }
     }
 
@@ -243,9 +260,9 @@ class PlayerController internal constructor(
         when (val code = native.engineSetVolumeMaster(vol)) {
             EngineStatus.OK -> {}
             // applied, only the config on disk wasn't updated.
-            EngineStatus.CONFIG_WRITE_FAILED -> status.warn("громкость не сохранится после перезапуска")
+            EngineStatus.CONFIG_WRITE_FAILED -> status.warn(tr("volume_will_reset_after_restart"))
             else -> {
-                status.error("не удалось изменить громкость: ${describeEngine(code)}")
+                status.error(tr("could_not_change_volume", describeEngine(code)))
                 return@launch
             }
         }
@@ -291,7 +308,7 @@ class PlayerController internal constructor(
         if (pause && state.value.queue != null && !isPaused()) {
             native.enginePause()
             syncTransport()
-            status.info("$name: отключено — пауза")
+            status.info(tr("disconnected_playback_paused", name))
         }
     }
 
@@ -301,11 +318,11 @@ class PlayerController internal constructor(
         if (state.value.queue == null || isPaused()) return@launch
         delay(ROUTE_SETTLE_MS) // let the system finish switching the route
         if (reconnect(resume = true)) {
-            status.info("звук переведён: $name")
+            status.info(tr("output_switched_to", name))
         } else {
             native.enginePause()
             syncTransport()
-            status.error("не удалось перевести звук на $name — нажмите «воспроизвести» ещё раз")
+            status.error(tr("could_not_switch_output_to_press_play", name))
         }
     }
 
@@ -322,7 +339,7 @@ class PlayerController internal constructor(
     /** play after a route change: on a fresh stream if the core can open one. */
     private fun resumeOnFreshStream() {
         if (!reconnect(resume = true)) {
-            status.error("не удалось открыть устройство вывода — переподключите наушники или нажмите «воспроизвести» ещё раз")
+            status.error(tr("could_not_open_output_device_reconnect_headphones"))
         }
     }
 
@@ -356,7 +373,7 @@ class PlayerController internal constructor(
         lastPos = s.positionS
         if (stalledPolls < STALL_POLLS) return
         stalledPolls = 0
-        log.add(LogSource.System, StatusKind.Warn, "позиция стоит ${STALL_POLLS * POLL_MS / 1000} с — поток вывода мёртв")
+        log.add(LogSource.System, StatusKind.Warn, tr("playback_stalled_for_s_output_stream_stopped", STALL_POLLS * POLL_MS / 1000))
         val now = System.currentTimeMillis()
         val recovered = now - lastRecoveryAt > RECOVERY_INTERVAL_MS && reconnect(resume = true)
         lastRecoveryAt = now
@@ -364,7 +381,7 @@ class PlayerController internal constructor(
             native.enginePause()
             needsReconnect = true
             syncTransport()
-            status.error("звук пропал: сменилось устройство вывода — переподключите наушники или перезапустите приложение")
+            status.error(tr("output_device_changed_reconnect_headphones_or_restart"))
         }
     }
 
@@ -372,6 +389,17 @@ class PlayerController internal constructor(
 
     /** runs [block] on the core thread (commands are serialized). */
     private fun launch(block: suspend CoreCalls.() -> Unit) = scope.launch(rt.dispatcher) { native.block() }
+
+    private fun onTrackEnd() {
+        if (state.value.currentTrack == null) return
+        val next = state.updateAndGet { it.afterTrackEnd(settings.loopPlaylist.flow.value) }
+        if (next.isPaused) {
+            // Leave the engine empty. Play will load the selected first entry from the start.
+            native.engineStop()
+        } else {
+            playCurrent()
+        }
+    }
 
     private fun stepTrack(delta: Int) {
         val q = state.value.queue ?: return
@@ -396,7 +424,7 @@ class PlayerController internal constructor(
             // keep playing under the new one's title.
             native.engineStop()
             val why = code?.let { " (${describeEngine(it)})" } ?: ""
-            status.error("не удалось воспроизвести: ${track.title}$why")
+            status.error(tr("could_not_play", track.title, why))
         }
         state.update { it.copy(positionS = 0) }
         syncTransport()
@@ -404,12 +432,15 @@ class PlayerController internal constructor(
 
     /** a failed engine read keeps the previous value. */
     private fun syncTransport() {
-        // a stopped engine still reports the last track's position.
-        val empty = native.engineIsEmpty().or(true)
+        // An empty engine can still report values from the previous song.
+        if (native.engineIsEmpty().or(true)) {
+            state.update { it.copy(isPaused = true, positionS = 0) }
+            return
+        }
         state.update {
             it.copy(
-                isPaused = isPaused() || empty,
-                positionS = if (empty) 0 else native.engineGetSeek().or(it.positionS),
+                isPaused = isPaused(),
+                positionS = native.engineGetSeek().or(it.positionS),
                 durationS = native.engineGetDuration().or(it.durationS),
                 trackVolume = native.engineGetVolumeTrack().or(it.trackVolume),
             )
@@ -429,8 +460,8 @@ class PlayerController internal constructor(
         while (scope.isActive) {
             delay(POLL_MS)
             native.newPanic()?.let { why ->
-                log.add(LogSource.Event, StatusKind.Error, "паника ядра: $why")
-                status.error("сбой в потоке ядра: ${why.take(200)}")
+                log.add(LogSource.Event, StatusKind.Error, tr("core_panic", why))
+                status.error(tr("core_thread_failure", why.take(200)))
             }
             if (state.value.queue != null) {
                 syncTransport()
@@ -452,15 +483,18 @@ class PlayerController internal constructor(
         val byId = lib.pool.tracks.filter { it.id != null }.associateBy { it.id }
         val replaced = src != null && srcIds != q.sourceIds
         val tracks = when {
-            replaced -> src!!.tracks
+            replaced -> src.tracks
             else -> q.tracks.map { t -> t.id?.let(byId::get) ?: t }
         }
         // taken from the db again: new entries; only refreshed: the same ones.
         val keys = if (replaced) Queue.newEntryKeys(tracks.size) else q.entryKeys
         val cur = q.currentTrack?.key
-        val current = tracks.indexOfFirst { it.id != null && it.id == cur?.id }.takeIf { it >= 0 }
+        val current = if (!replaced) q.current else tracks.indexOfFirst { it.id != null && it.id == cur?.id }.takeIf { it >= 0 }
             ?: q.current.coerceAtMost((tracks.size - 1).coerceAtLeast(0))
-        state.update { it.copy(queue = q.copy(tracks = tracks, current = current, sourceIds = srcIds ?: q.sourceIds, entryKeys = keys)) }
+        val updated = q.copy(tracks = tracks, current = current, sourceIds = srcIds ?: q.sourceIds, entryKeys = keys)
+        state.update {
+            it.copy(queue = if (replaced && q.originalOrder != null) updated.shuffle(keepCurrent = true) else updated)
+        }
     }
 
     private companion object {

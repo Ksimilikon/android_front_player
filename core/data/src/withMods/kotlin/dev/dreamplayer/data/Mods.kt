@@ -5,6 +5,7 @@ import android.util.Log
 import android.system.Os
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
+import dev.dreamplayer.common.tr
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,7 +22,7 @@ class Mods internal constructor(private val context: Context, private val rt: Co
 
     internal suspend fun init() = withContext(rt.dispatcher) {
         runCatching {
-            check(ModNative.register() == 0) { "Ошибка регистрации yt-dlp" }
+            check(ModNative.register() == 0) { tr("yt_dlp_registration_failed") }
             if (prefs.getBoolean("ytdlp", false)) change("ytdlp", -1, 0, 1)
         }.onFailure(::reportFailure)
         Unit
@@ -33,14 +34,14 @@ class Mods internal constructor(private val context: Context, private val rt: Co
         runCatching {
             if (id == "ytdlp" && tab < 0 && target == 1) prepareDownloader()
             val code = ModNative.command(id, tab, row, target, value)
-            check(code == 0) { "Ошибка мода $id ($code)" }
+            check(code == 0) { tr("mod_error", id, code) }
             if (tab < 0) prefs.edit().putBoolean(id, target == 1).apply()
         }.onFailure(::reportFailure).onSuccess { error.value = null }
         Unit
     }
 
     private fun reportFailure(failure: Throwable) {
-        Log.e("DreamPlayer", "Ошибка подсистемы модов", failure)
+        Log.e("DreamPlayer", tr("mod_subsystem_error"), failure)
         error.value = generateSequence(failure) { it.cause }.last().let {
             it.message ?: it.javaClass.simpleName
         }

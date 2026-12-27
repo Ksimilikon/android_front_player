@@ -2,6 +2,7 @@ package dev.dreamplayer.data
 
 import android.database.sqlite.SQLiteDatabase
 import dev.dreamplayer.common.TrackDates
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.IdxStatus
 import dev.dreamplayer.core.OrphanFilter
 import dev.dreamplayer.covers.CoverLoader
@@ -50,7 +51,7 @@ class LibraryRepository internal constructor(
             val byId = pool.filter { it.id != null }.associateBy { it.id!! }
             val playlists = infos.or(emptyList()).map { info ->
                 Playlist(
-                    name = info.name ?: "(без имени)",
+                    name = info.name ?: tr("unnamed"),
                     tracks = info.trackIds.asList().mapNotNull(byId::get),
                     isPool = false,
                     coverArt = info.coverArt,
@@ -61,7 +62,7 @@ class LibraryRepository internal constructor(
             Library(Playlist(Library.POOL_NAME, pool, isPool = true), playlists) to IdxStatus.OK
         }
         if (lib == null) {
-            status.error("не удалось прочитать библиотеку: ${describeIdx(code)}")
+            status.error(tr("could_not_read_library", describeIdx(code)))
             return
         }
         state.value = lib
@@ -114,33 +115,33 @@ class LibraryRepository internal constructor(
 
     /** re-reads the tags of one song's file (tags edited outside the app). */
     suspend fun rereadTags(track: Track): Boolean {
-        val path = track.path ?: return false.also { status.warn("у трека нет файла") }
+        val path = track.path ?: return false.also { status.warn(tr("track_has_no_file")) }
         if (!withContext(Dispatchers.IO) { File(path).canRead() }) {
-            status.error("файл недоступен: $path")
+            status.error(tr("file_unavailable", path))
             return false
         }
         val res = rt.call { idxAddTracks(arrayOf(path)) }
         if (!res.isOk) {
-            status.error("не удалось перечитать теги: ${describeIdx(res.status)}")
+            status.error(tr("could_not_reload_tags", describeIdx(res.status)))
             return false
         }
         reload()
         CoverLoader.invalidate(listOf(path))
-        status.ok("теги перечитаны: ${track.title}")
+        status.ok(tr("tags_reloaded", track.title))
         return true
     }
 
     private suspend fun scanNow(dir: String?, announce: Boolean, full: Boolean): Boolean {
         val root = dir?.let(::File) ?: musicDir
-        val where = dir ?: "папка музыки"
+        val where = dir ?: tr("music_folder")
         if (!withContext(Dispatchers.IO) { root.isDirectory && root.canRead() }) {
-            status.error("$where недоступна")
+            status.error(tr("unavailable", where))
             return false
         }
         val files = withContext(Dispatchers.IO) { listSongs(root) }
         val pool = rt.call { idxGetTracks() }
         if (!pool.isOk) {
-            status.error("не удалось прочитать библиотеку: ${describeIdx(pool.status)}")
+            status.error(tr("could_not_read_library", describeIdx(pool.status)))
             return false
         }
         val prefix = root.path.trimEnd('/') + "/"
@@ -172,14 +173,14 @@ class LibraryRepository internal constructor(
         if (changed) reload()
 
         val summary = buildList {
-            if (added > 0) add(if (full) "прочитано песен: $added" else "новых песен: $added")
-            if (gone.isNotEmpty()) add("файлов нет: ${gone.size}")
-            if (back.isNotEmpty()) add("вернулось: ${back.size}")
+            if (added > 0) add(if (full) tr("songs_read", added) else tr("new_songs", added))
+            if (gone.isNotEmpty()) add(tr("missing_files", gone.size))
+            if (back.isNotEmpty()) add(tr("restored", back.size))
         }.joinToString(", ")
         when {
-            failed != null -> status.error("не удалось проиндексировать $where: ${describeIdx(failed)}")
-            changed -> status.ok("библиотека: $summary")
-            announce -> status.ok("библиотека актуальна")
+            failed != null -> status.error(tr("could_not_index", where, describeIdx(failed)))
+            changed -> status.ok(tr("library", summary))
+            announce -> status.ok(tr("library_up_to_date"))
         }
         return failed == null
     }
@@ -246,7 +247,7 @@ class LibraryRepository internal constructor(
         }
         val ok = code == IdxStatus.OK
         reload()
-        if (ok) status.ok("плейлист сохранён: $name") else status.error("не удалось сохранить плейлист: ${describeIdx(code)}")
+        if (ok) status.ok(tr("playlist_saved", name)) else status.error(tr("could_not_save_playlist", describeIdx(code)))
         return ok
     }
 
@@ -271,7 +272,7 @@ class LibraryRepository internal constructor(
             IdxStatus.OK
         }
         reload()
-        if (code != IdxStatus.OK) status.error("не удалось изменить порядок плейлистов: ${describeIdx(code)}")
+        if (code != IdxStatus.OK) status.error(tr("could_not_reorder_playlists", describeIdx(code)))
     }
 
     /** Inserts a track once per playlist and returns the names of the changed playlists. */
@@ -295,16 +296,16 @@ class LibraryRepository internal constructor(
         val failures = results.filter { (_, code) -> code != IdxStatus.OK }
         if (added.isNotEmpty()) {
             reload()
-            val message = if (added.size == 1) "песня добавлена в «${added.single()}»"
-            else "песня добавлена в плейлисты (${added.size})"
+            val message = if (added.size == 1) tr("song_added_to", added.single())
+            else tr("song_added_to_playlists", added.size)
             status.ok(message)
         }
         if (failures.isNotEmpty()) {
             val (name, code) = failures.first()
-            val more = if (failures.size > 1) " и ещё ${failures.size - 1}" else ""
-            status.error("не удалось добавить песню в «$name»$more: ${describeIdx(code)}")
+            val more = if (failures.size > 1) tr("and_more", failures.size - 1) else ""
+            status.error(tr("could_not_add_song_to", name, more, describeIdx(code)))
         } else if (added.isEmpty()) {
-            status.info("песня уже есть в выбранных плейлистах")
+            status.info(tr("song_already_in_selected_playlists"))
         }
         return added
     }
@@ -322,8 +323,8 @@ class LibraryRepository internal constructor(
         val code = rt.call { idxSetPlaylistCover(name, cover) }
         val ok = code == IdxStatus.OK
         reload()
-        if (ok) status.ok(if (cover == null) "обложка убрана" else "обложка плейлиста изменена")
-        else status.error("не удалось изменить обложку: ${describeIdx(code)}")
+        if (ok) status.ok(if (cover == null) tr("cover_removed") else tr("playlist_cover_changed"))
+        else status.error(tr("could_not_change_cover", describeIdx(code)))
         return ok
     }
 
@@ -331,7 +332,7 @@ class LibraryRepository internal constructor(
         val code = rt.call { idxRemovePlaylist(name) }
         val ok = code == IdxStatus.OK
         reload()
-        if (ok) status.ok("плейлист удалён: $name") else status.error("не удалось удалить плейлист: ${describeIdx(code)}")
+        if (ok) status.ok(tr("playlist_deleted", name)) else status.error(tr("could_not_delete_playlist", describeIdx(code)))
         return ok
     }
 
@@ -361,11 +362,11 @@ class LibraryRepository internal constructor(
         reload()
         return when {
             tags == IdxStatus.WRITE_FAILED && canAsk -> MetaResult.WRITE_DENIED
-            code == IdxStatus.OK -> MetaResult.OK.also { status.ok("метаданные сохранены") }
+            code == IdxStatus.OK -> MetaResult.OK.also { status.ok(tr("metadata_saved")) }
             tags == IdxStatus.WRITE_FAILED ->
-                MetaResult.FAILED.also { status.error("теги не записаны: файл песни недоступен для записи или формат не поддерживается") }
-            tags == IdxStatus.INVALID_ARGUMENT -> MetaResult.FAILED.also { status.error("название не может быть пустым") }
-            else -> MetaResult.FAILED.also { status.error("часть метаданных не сохранилась: ${describeIdx(code)}") }
+                MetaResult.FAILED.also { status.error(tr("could_not_write_tags_the_song_file")) }
+            tags == IdxStatus.INVALID_ARGUMENT -> MetaResult.FAILED.also { status.error(tr("title_cannot_be_empty")) }
+            else -> MetaResult.FAILED.also { status.error(tr("some_metadata_could_not_be_saved", describeIdx(code))) }
         }
     }
 
@@ -381,7 +382,7 @@ class LibraryRepository internal constructor(
             OrphanView.All -> OrphanFilter.ALL
         }
         val res = rt.call { idxGetOrphanTracks(filter) }
-        if (!res.isOk) status.error("не удалось найти песни вне плейлистов: ${describeIdx(res.status)}")
+        if (!res.isOk) status.error(tr("could_not_find_songs_outside_playlists", describeIdx(res.status)))
         return res.takeIf { it.isOk }?.or(emptyList())?.map { it.toTrack() }
     }
 
@@ -393,11 +394,11 @@ class LibraryRepository internal constructor(
         val id = track.id ?: return false
         val code = rt.call { idxSetTrackIgnoreOrphan(id, keep) }
         if (code != IdxStatus.OK) {
-            status.error("не удалось изменить пометку: ${describeIdx(code)}")
+            status.error(tr("could_not_change_flag", describeIdx(code)))
             return false
         }
         state.update { lib -> lib.mapTracks { if (it.id == id) it.copy(ignoreOrphan = keep) else it } }
-        status.ok(if (keep) "«${track.title}» больше не показывается в сборщике" else "«${track.title}» снова показывается в сборщике")
+        status.ok(if (keep) tr("is_now_hidden_from_cleanup", track.title) else tr("is_now_included_in_cleanup", track.title))
         return true
     }
 
@@ -439,7 +440,7 @@ class LibraryRepository internal constructor(
                 }
             }
         }.getOrElse {
-            status.warn("не удалось прочитать даты песен из библиотеки")
+            status.warn(tr("could_not_read_song_dates_from_library"))
             emptyMap()
         }
     }
@@ -450,9 +451,9 @@ class LibraryRepository internal constructor(
         val n = if (res.isOk) res.or(0L) else -1L
         reload()
         when {
-            n < 0 -> status.error("не удалось удалить невалидные треки: ${describeIdx(res.status)}")
-            n == 0L -> status.info("невалидных треков нет")
-            else -> status.ok("удалено невалидных треков: $n")
+            n < 0 -> status.error(tr("could_not_remove_missing_tracks", describeIdx(res.status)))
+            n == 0L -> status.info(tr("no_missing_tracks"))
+            else -> status.ok(tr("missing_tracks_removed", n))
         }
         return n
     }

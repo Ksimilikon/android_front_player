@@ -1,6 +1,8 @@
 package dev.dreamplayer.common
 
+import dev.dreamplayer.model.PlaybackState
 import dev.dreamplayer.model.Playlist
+import dev.dreamplayer.model.Queue
 import dev.dreamplayer.model.Track
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +14,79 @@ class CommonTest {
         genres = emptyList(), durationS = 0, sampleRate = 0, bitrate = 320, listenCount = 0,
         coverArt = null, volume = 1f, invalid = false, color = null, label = null,
     )
+
+    @Test
+    fun naturalEndSelectsFirstAndWaitsForPlayWhenLoopingIsOff() {
+        val first = track("First", "Artist", "first").copy(durationS = 125, volume = 0.7f)
+        val last = track("Last", "Artist", "last").copy(durationS = 240)
+        val queue = Queue("test", false, listOf(first, last), current = 0)
+        val start = PlaybackState(queue = queue, isPaused = false)
+        val playingLast = start.afterTrackEnd(loopPlaylist = false)
+        assertEquals(last, playingLast.currentTrack)
+        assertEquals(false, playingLast.isPaused)
+
+        val end = playingLast.copy(positionS = 240).afterTrackEnd(loopPlaylist = false)
+        assertEquals(queue, end.queue)
+        assertEquals(first, end.currentTrack)
+        assertEquals(true, end.isPaused)
+        assertEquals(0L, end.positionS)
+        assertEquals(first.durationS, end.durationS)
+        assertEquals(first.volume, end.trackVolume)
+        assertEquals(end.copy(isPaused = false), playingLast.afterTrackEnd(loopPlaylist = true))
+        val repeating = playingLast.copy(repeatOne = true)
+        assertEquals(repeating, repeating.afterTrackEnd(loopPlaylist = false))
+        assertEquals(repeating, repeating.afterTrackEnd(loopPlaylist = true))
+    }
+
+    @Test
+    fun singleTrackStopsUnlessARepeatModeIsEnabled() {
+        val queue = Queue("single", false, listOf(track("A", "Artist", "path")), current = 0)
+        val playing = PlaybackState(queue = queue, isPaused = false)
+        assertEquals(playing.copy(isPaused = true), playing.afterTrackEnd(loopPlaylist = false))
+        assertEquals(playing, playing.afterTrackEnd(loopPlaylist = true))
+        val repeating = playing.copy(repeatOne = true)
+        assertEquals(repeating, repeating.afterTrackEnd(loopPlaylist = false))
+    }
+
+    @Test
+    fun shuffleKeepsPlayingEntryAndRestoresTheSelectedDuplicate() {
+        val song = track("A", "B", "path")
+        val queue = Queue("duplicates", false, List(8) { song }, current = 3)
+        val shuffled = queue.shuffle(keepCurrent = true)
+        assertEquals(false, shuffled.entryKeys == queue.entryKeys)
+        assertEquals(queue.current, shuffled.current)
+        assertEquals(queue.entryKeys[3], shuffled.entryKeys[3])
+        assertEquals(queue, shuffled.restoreOrder())
+
+        val selected = shuffled.copy(current = 5)
+        val restored = selected.restoreOrder()
+        assertEquals(queue.entryKeys, restored.entryKeys)
+        assertEquals(selected.entryKeys[5], restored.entryKeys[restored.current])
+    }
+
+    @Test
+    fun shuffledStartAndInsertRestoreRelativeToCurrentEntry() {
+        val songs = List(6) { track("Song $it", "Artist", "$it.mp3") }
+        val queue = Queue("test", false, songs, current = 0)
+        val random = queue.shuffle(keepCurrent = false)
+        assertEquals(0, random.current)
+        val next = track("Next", "Artist", "added.mp3")
+        val restored = random.insertNext(listOf(next)).restoreOrder()
+        assertEquals(random.currentTrack, restored.currentTrack)
+        assertEquals(next, restored.tracks[restored.current + 1])
+        assertEquals(songs, restored.tracks - next)
+        assertNull(restored.originalOrder)
+    }
+
+    @Test
+    fun translatedPlaceholdersCanMoveAndSongValuesAreLiteral() {
+        Translations.install(mapOf("move" to "{1} → {0}"))
+        try {
+            assertEquals("B → A {1}", tr("move", "A {1}", "B"))
+        } finally {
+            Translations.install(emptyMap())
+        }
+    }
 
     @Test
     fun searchMatchesAllWordsCaseInsensitive() {

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.core.IdxStatus
 import dev.dreamplayer.covers.CoverLoader
 import dev.dreamplayer.model.Track
@@ -73,7 +74,7 @@ class TrackFiles internal constructor(
      */
     suspend fun finishDelete(tracks: List<Track>, granted: Boolean) {
         if (!granted) {
-            status.info("удаление отменено")
+            status.info(tr("deletion_canceled"))
             return
         }
         val failed = mutableListOf<String>()
@@ -90,9 +91,9 @@ class TrackFiles internal constructor(
         val removed = codes.count { it == IdxStatus.OK }
         when {
             failed.isNotEmpty() ->
-                status.error("не удалось удалить с устройства: ${failed.take(3).joinToString()}${if (failed.size > 3) "…" else ""}")
-            codes.any { it != IdxStatus.OK } -> status.error("файлы удалены, но не все песни убраны из библиотеки")
-            else -> status.ok(if (removed == 1) "песня удалена с устройства" else "удалено с устройства: $removed")
+                status.error(tr("could_not_delete_from_device", failed.take(3).joinToString(), if (failed.size > 3) "…" else ""))
+            codes.any { it != IdxStatus.OK } -> status.error(tr("files_deleted_but_some_songs_remain_in"))
+            else -> status.ok(if (removed == 1) tr("song_deleted_from_device") else tr("deleted_from_device", removed))
         }
     }
 
@@ -105,7 +106,7 @@ class TrackFiles internal constructor(
      */
     suspend fun embedCover(track: Track, picture: String, asked: Boolean = false): IntentSender? {
         val id = track.id ?: run {
-            status.warn("трек не из библиотеки")
+            status.warn(tr("track_is_outside_the_library"))
             return null
         }
         val code = rt.call { idxEmbedTrackCover(id, picture) }
@@ -114,11 +115,11 @@ class TrackFiles internal constructor(
             IdxStatus.OK -> {
                 rt.call { idxSetTrackFileChanged(id) }
                 track.path?.let { CoverLoader.invalidate(listOf(it)) }
-                status.ok("обложка встроена в файл")
+                status.ok(tr("cover_embedded"))
             }
-            IdxStatus.INVALID_ARGUMENT -> status.error("встроить можно только PNG или JPEG")
-            IdxStatus.WRITE_FAILED -> status.error("не удалось записать файл песни")
-            else -> status.error("не удалось встроить обложку: ${describeIdx(code)}")
+            IdxStatus.INVALID_ARGUMENT -> status.error(tr("only_png_or_jpeg_covers_can_be"))
+            IdxStatus.WRITE_FAILED -> status.error(tr("could_not_write_song_file"))
+            else -> status.error(tr("could_not_embed_cover", describeIdx(code)))
         }
         return null
     }
@@ -132,7 +133,7 @@ class TrackFiles internal constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hasFullAccess) return null
         val path = track.path ?: return null
         val uri = mediaUriOrScan(path) ?: run {
-            status.warn("Android ещё не знает этот файл — разрешение на запись не запросить. Поможет «Полный доступ к файлам» в настройках")
+            status.warn(tr("android_hasn_t_indexed_this_file_yet"))
             return null
         }
         return MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender

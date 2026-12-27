@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.dreamplayer.common.formatDuration
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.CoverImage
 import dev.dreamplayer.ui.theme.Dream
@@ -70,7 +71,7 @@ fun NowPlayingStrip(
         BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_HEIGHT)) {
             if (track == null) {
                 Text(
-                    "Ничего не играет",
+                    tr("nothing_playing"),
                     style = MaterialTheme.typography.labelLarge,
                     color = Dream.colors.muted,
                     modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp),

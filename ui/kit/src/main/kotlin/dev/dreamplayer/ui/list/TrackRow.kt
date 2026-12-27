@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.dreamplayer.common.formatDuration
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.CoverImage
 import dev.dreamplayer.ui.nav.Navigator
@@ -24,7 +25,7 @@ import dev.dreamplayer.ui.theme.Dream
 import dev.dreamplayer.ui.theme.display
 
 fun addToPlaylistAction(nav: Navigator, track: Track) =
-    MenuAction("Добавить в плейлист", Icons.AutoMirrored.Filled.PlaylistAdd, enabled = track.id != null) {
+    MenuAction(tr("add_to_playlist"), Icons.AutoMirrored.Filled.PlaylistAdd, enabled = track.id != null) {
         nav.choosePlaylistsFor(track)
     }
 

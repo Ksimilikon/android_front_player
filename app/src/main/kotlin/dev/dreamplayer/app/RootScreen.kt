@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.feature.editor.PlaylistEditorTab
 import dev.dreamplayer.feature.exchange.ExportTab
@@ -53,6 +54,8 @@ import dev.dreamplayer.feature.song.SongTab
 import dev.dreamplayer.model.StatusKind
 import dev.dreamplayer.model.StatusMessage
 import dev.dreamplayer.ui.AlertBanner
+import dev.dreamplayer.ui.ConfirmDialog
+import androidx.compose.runtime.key
 import dev.dreamplayer.ui.StatusBanner
 import dev.dreamplayer.ui.nav.DreamTabRow
 import dev.dreamplayer.ui.nav.Editing
@@ -95,6 +98,11 @@ fun RootScreen(core: DreamCore, host: TabHost) {
         }
     }
 
+    val pullClose by core.settings.pullClosePlaying.flow.collectAsStateWithLifecycle()
+    val confirmClose by core.settings.confirmClosePlaying.flow.collectAsStateWithLifecycle()
+    val showRepeat by core.settings.showRepeat.flow.collectAsStateWithLifecycle()
+    val showShuffle by core.settings.showShuffle.flow.collectAsStateWithLifecycle()
+    var closingPlayer by remember { mutableStateOf(false) }
     val pullDp by core.settings.pullDistanceDp.collectAsStateWithLifecycle()
     val barGestures by core.settings.barGestures.collectAsStateWithLifecycle()
     val haptics by core.settings.pullHaptics.collectAsStateWithLifecycle()
@@ -106,7 +114,11 @@ fun RootScreen(core: DreamCore, host: TabHost) {
 
     /** closes [tab]; an editor with unsaved changes asks save / don't save / cancel first. */
     val requestClose: (TabSpec) -> Unit = { tab ->
-        if (tab.editing?.hasChanges == true) asking = tab else host.close(host.tabs.indexOf(tab))
+        when {
+            tab == TabSpec.Playing && pullClose && confirmClose -> closingPlayer = true
+            tab.editing?.hasChanges == true -> asking = tab
+            else -> host.close(host.tabs.indexOf(tab))
+        }
     }
 
     val scope = rememberCoroutineScope()
@@ -175,6 +187,7 @@ fun RootScreen(core: DreamCore, host: TabHost) {
                 val start = tab == TabSpec.Playlists
                 PullAction(
                     kind = if (start) PullKind.Refresh else PullKind.Close,
+                    enabled = tab != TabSpec.Playing || pullClose,
                     busy = start && scanning,
                     threshold = pullDp.dp,
                     haptics = haptics,
@@ -191,7 +204,10 @@ fun RootScreen(core: DreamCore, host: TabHost) {
                         TabSpec.Playlists -> PlaylistsTab(core, host)
                         TabSpec.Playing -> PlayingTab(core, host)
                         is TabSpec.Playlist -> PlaylistTab(core, host, tab.name, tab.focus, focusKey = tab)
-                        is TabSpec.Song -> SongTab(core, host, tab.track)
+                        is TabSpec.Song -> {
+                            val song = if (tab.follow) current ?: tab.track else tab.track
+                            key(song.key) { SongTab(core, host, song) }
+                        }
                         is TabSpec.NewPlaylist -> PlaylistEditorTab(core, host, tab.state)
                         is TabSpec.EditPlaylist -> PlaylistEditorTab(core, host, tab.state)
                         is TabSpec.EditMeta -> MetaEditorTab(core, host, tab.state)
@@ -219,6 +235,10 @@ fun RootScreen(core: DreamCore, host: TabHost) {
             onNext = core.player::next,
             onOpen = { current?.let(host::openSong) },
             onMenu = { sheetOpen = true },
+            showRepeat = showRepeat,
+            showShuffle = showShuffle,
+            shuffled = playback.queue?.originalOrder != null,
+            onShuffle = core.player::toggleShuffle,
             repeatOne = playback.repeatOne,
             onRepeat = core.player::toggleRepeatOne,
         )
@@ -230,6 +250,16 @@ fun RootScreen(core: DreamCore, host: TabHost) {
         modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
     )
     }
+    }
+
+    if (closingPlayer) {
+        ConfirmDialog(
+            title = tr("close_the_current_playlist"),
+            text = tr("playback_will_stop_and_the_queue_will"),
+            confirmLabel = tr("close"),
+            onConfirm = { host.close(host.tabs.indexOf(TabSpec.Playing)) },
+            onDismiss = { closingPlayer = false },
+        )
     }
 
     asking?.let { tab ->
@@ -268,13 +298,13 @@ private val TabSpec.editing: Editing?
 private fun UnsavedDialog(onSave: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Сохранить изменения?") },
-        text = { Text("Вкладка закрывается, а изменения не сохранены.") },
-        confirmButton = { TextButton(onClick = { onDismiss(); onSave() }) { Text("Сохранить") } },
+        title = { Text(tr("save_changes")) },
+        text = { Text(tr("this_tab_has_unsaved_changes")) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onSave() }) { Text(tr("save")) } },
         dismissButton = {
             Row {
-                TextButton(onClick = onDismiss) { Text("Отмена") }
-                TextButton(onClick = { onDismiss(); onDiscard() }) { Text("Не сохранять", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text(tr("cancel")) }
+                TextButton(onClick = { onDismiss(); onDiscard() }) { Text(tr("discard"), color = MaterialTheme.colorScheme.error) }
             }
         },
     )

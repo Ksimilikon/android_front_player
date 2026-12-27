@@ -66,6 +66,7 @@ fun PullAction(
     kind: PullKind,
     onTrigger: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     busy: Boolean = false,
     threshold: Dp = 110.dp,
     haptics: Boolean = true,
@@ -73,6 +74,10 @@ fun PullAction(
     hapticStrength: Float = 0.7f,
     content: @Composable () -> Unit,
 ) {
+    if (!enabled) {
+        content()
+        return
+    }
     val density = LocalDensity.current
     val limit = with(density) { threshold.toPx() }
     val context = LocalContext.current

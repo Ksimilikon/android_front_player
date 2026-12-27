@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.ui.form.InfoLine
 import dev.dreamplayer.ui.form.SectionTitle
 import dev.dreamplayer.ui.theme.Dream
@@ -43,30 +44,30 @@ fun AboutTab(appVersion: String, coreVersion: String) {
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
         Text(
-            "Плеер для музыки, которая лежит на телефоне.",
+            tr("a_music_player_for_songs_stored_on"),
             style = MaterialTheme.typography.bodyMedium,
             color = Dream.colors.muted,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
-        SectionTitle("Что умеет")
+        SectionTitle(tr("features"))
         for (line in FEATURES) Bullet(line)
 
-        SectionTitle("Версии")
-        InfoLine("Приложение", appVersion)
-        InfoLine("Ядро", coreVersion)
+        SectionTitle(tr("versions"))
+        InfoLine(tr("app"), appVersion)
+        InfoLine(tr("core"), coreVersion)
 
-        SectionTitle("Исходный код")
-        Link("Приложение (Android)", APP_REPO)
-        Link("Ядро (Rust)", CORE_REPO)
+        SectionTitle(tr("source_code"))
+        Link(tr("app_android"), APP_REPO)
+        Link(tr("core_rust"), CORE_REPO)
 
-        SectionTitle("Создатели")
+        SectionTitle(tr("contributors"))
         Link("ksimilikon", AUTHOR_PROFILE)
         Bullet("Claude Opus")
 
-        SectionTitle("Лицензии")
-        License("Приложение — GNU GPL v3", "licenses/app.txt")
-        License("Ядро — Mozilla Public License 2.0", "licenses/core.txt")
+        SectionTitle(tr("licenses"))
+        License(tr("app_gnu_gpl_v"), "licenses/app.txt")
+        License(tr("core_mozilla_public_license"), "licenses/core.txt")
     }
 }
 
@@ -90,7 +91,7 @@ private fun Link(label: String, url: String) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(url.removePrefix("https://"), style = MaterialTheme.typography.bodySmall, color = Dream.colors.playing)
         }
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Открыть", tint = Dream.colors.muted)
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = tr("open"), tint = Dream.colors.muted)
     }
 }
 
@@ -109,14 +110,14 @@ private fun License(title: String, asset: String) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Icon(
             if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = if (open) "Свернуть" else "Развернуть",
+            contentDescription = if (open) tr("collapse") else tr("expand"),
             tint = Dream.colors.muted,
         )
     }
     if (open) {
         SelectionContainer {
             Text(
-                text ?: "текст лицензии не найден в сборке",
+                text ?: tr("license_text_missing_from_build"),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 color = Dream.colors.muted,
@@ -126,14 +127,14 @@ private fun License(title: String, asset: String) {
     }
 }
 
-private val FEATURES = listOf(
-    "плейлисты, очередь воспроизведения и обзор каждой песни",
-    "редактор плейлистов: порядок, обложка, поиск, сортировка, предпрослушивание",
-    "изменение тегов и обложек, запись их в сам файл",
-    "импорт и экспорт библиотеки, плейлистов и песен пакетами .dplr",
-    "синхронизация и передача между устройствами: Wi-Fi, точка доступа, USB-кабель",
-    "поиск песен вне плейлистов и очистка библиотеки",
-    "ядро на Rust (индексация, воспроизведение, теги, синхронизация), интерфейс на Kotlin и Jetpack Compose",
+private val FEATURES get() = listOf(
+    tr("playlists_playback_queue_and_song_details"),
+    tr("playlist_editing_with_reordering_covers_search_sorting"),
+    tr("edit_tags_and_covers_and_embed_them"),
+    tr("import_and_export_libraries_playlists_and_songs"),
+    tr("sync_and_transfer_between_devices_over_wi"),
+    tr("find_songs_outside_playlists_and_clean_up"),
+    tr("rust_core_for_indexing_playback_tags_and"),
 )
 
 private const val APP_REPO = "https://github.com/ksimilikon/android_front_player"

@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.feature.editor.PlaylistEditorState
 import dev.dreamplayer.feature.exchange.ExportState
@@ -13,39 +14,42 @@ import dev.dreamplayer.feature.exchange.LinkChoice
 import dev.dreamplayer.feature.exchange.SyncTabState
 import dev.dreamplayer.feature.meta.MetaEditorState
 import dev.dreamplayer.model.Track
+import dev.dreamplayer.model.Library
 import dev.dreamplayer.ui.nav.Navigator
 import dev.dreamplayer.ui.nav.TabTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** an open tab. [id] identifies it: opening an already open id switches to it. */
-sealed class TabSpec(val id: String, val title: String, val closable: Boolean) {
-    data object Playlists : TabSpec("playlists", "Плейлисты", closable = false)
+sealed class TabSpec(val id: String, private val titleText: () -> String, val closable: Boolean) {
+    val title: String get() = titleText()
+
+    data object Playlists : TabSpec("playlists", { tr("playlists") }, closable = false)
 
     /** the playing queue (titled after its playlist, see [TabHost.titles]); closing it stops playback. */
-    data object Playing : TabSpec("playing", "Играет", closable = true)
+    data object Playing : TabSpec("playing", { tr("now_playing") }, closable = true)
 
     /**
      * a playlist of the library (one tab, its content is replaced); closes
      * itself once another tab is chosen, unless that is off in the settings.
      */
-    class Playlist(val name: String, val focus: Int? = null) : TabSpec("playlist", name, closable = true)
+    class Playlist(val name: String, val focus: Int? = null) : TabSpec("playlist", { playlistTitle(name) }, closable = true)
 
-    /** one song: opened only from the player bar / top strip / "Подробнее". */
-    class Song(val track: Track) : TabSpec("song", "Песня", closable = true)
+    /** one song: opened only from the player bar / top strip / the details action. */
+    class Song(val track: Track, val follow: Boolean) : TabSpec("song", { tr("song") }, closable = true)
 
-    class NewPlaylist(val state: PlaylistEditorState) : TabSpec("new-playlist", "Новый плейлист", closable = true)
-    class EditPlaylist(name: String, val state: PlaylistEditorState) : TabSpec("edit:$name", "Изм: $name", closable = true)
-    class EditMeta(track: Track, val state: MetaEditorState) : TabSpec("meta:${track.id}", "Мета: ${track.title.take(12)}", closable = true)
-    class Import(val state: ImportState) : TabSpec("import", "Импорт", closable = true)
-    class Export(val state: ExportState) : TabSpec("export", "Экспорт", closable = true)
-    data object Logs : TabSpec("logs", "Логи", closable = true)
-    class Sync(val state: SyncTabState) : TabSpec("sync", "Устройства", closable = true)
-    data object Orphans : TabSpec("orphans", "Вне плейлистов", closable = true)
-    data object Mods : TabSpec("mods", "Моды", closable = true)
-    class Mod(val modId: String, val index: Int, title: String) : TabSpec("mod:$modId:$index", title, closable = true)
-    data object Settings : TabSpec("settings", "Настройки", closable = true)
-    data object About : TabSpec("about", "О приложении", closable = true)
+    class NewPlaylist(val state: PlaylistEditorState) : TabSpec("new-playlist", { tr("new_playlist") }, closable = true)
+    class EditPlaylist(name: String, val state: PlaylistEditorState) : TabSpec("edit:$name", { tr("edit", name) }, closable = true)
+    class EditMeta(track: Track, val state: MetaEditorState) : TabSpec("meta:${track.id}", { tr("metadata", track.title.take(12)) }, closable = true)
+    class Import(val state: ImportState) : TabSpec("import", { tr("import") }, closable = true)
+    class Export(val state: ExportState) : TabSpec("export", { tr("export") }, closable = true)
+    data object Logs : TabSpec("logs", { tr("logs") }, closable = true)
+    class Sync(val state: SyncTabState) : TabSpec("sync", { tr("sync") }, closable = true)
+    data object Orphans : TabSpec("orphans", { tr("outside_playlists") }, closable = true)
+    data object Mods : TabSpec("mods", { tr("mods") }, closable = true)
+    class Mod(val modId: String, val index: Int, title: String) : TabSpec("mod:$modId:$index", { title }, closable = true)
+    data object Settings : TabSpec("settings", { tr("settings") }, closable = true)
+    data object About : TabSpec("about", { tr("about") }, closable = true)
 }
 
 /**
@@ -73,7 +77,7 @@ class TabHost(private val core: DreamCore) : Navigator {
     val titles: List<TabTitle>
         get() = tabs.map { tab ->
             // a star tells the queue from the playlist tab of the same name.
-            val title = if (tab is TabSpec.Playing) playingName?.let { short(it) + "*" } ?: tab.title else tab.title
+            val title = if (tab is TabSpec.Playing) playingName?.let { short(playlistTitle(it)) + "*" } ?: tab.title else tab.title
             TabTitle(title, tab.closable)
         }
 
@@ -198,7 +202,10 @@ class TabHost(private val core: DreamCore) : Navigator {
         if (i >= 0) tabs[i] = TabSpec.Playlist(to)
     }
 
-    override fun openSong(track: Track) = open(TabSpec.Song(track))
+    override fun openSong(track: Track) {
+        val follow = core.settings.followPlaying.flow.value && core.player.playback.value.isCurrent(track)
+        open(TabSpec.Song(track, follow))
+    }
 
     override fun choosePlaylistsFor(track: Track) {
         playlistPickerTrack = track
@@ -229,7 +236,7 @@ class TabHost(private val core: DreamCore) : Navigator {
     override fun openEditPlaylist(name: String) {
         val pl = core.library.library.value.find(name)
         if (pl == null || pl.isPool) {
-            core.status.warn("этот плейлист нельзя изменить")
+            core.status.warn(tr("this_playlist_cannot_be_edited"))
             return
         }
         // an editor that's already open keeps its unsaved edits.
@@ -242,7 +249,7 @@ class TabHost(private val core: DreamCore) : Navigator {
 
     override fun openEditMeta(track: Track) {
         if (track.id == null) {
-            core.status.warn("трек не из библиотеки")
+            core.status.warn(tr("track_is_outside_the_library"))
             return
         }
         if (tabs.any { it.id == "meta:${track.id}" }) {
@@ -292,3 +299,5 @@ class TabHost(private val core: DreamCore) : Navigator {
         fun short(name: String) = if (name.length <= TITLE_MAX) name else name.take(TITLE_MAX - 1).trimEnd() + "…"
     }
 }
+
+private fun playlistTitle(name: String) = if (name == Library.POOL_NAME) tr("all_songs") else name

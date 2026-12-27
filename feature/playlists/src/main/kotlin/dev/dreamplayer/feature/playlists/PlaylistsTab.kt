@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.PlaylistSort
 import dev.dreamplayer.common.formatDuration
 import dev.dreamplayer.common.moved
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.AppSettings
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Playlist
@@ -116,11 +117,11 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
         reorder = reorder.takeIf { customOrder },
         header = {
             ListHeader(
-                title = "Плейлисты",
-                subtitle = "${library.playlists.size} плейлистов · ${library.pool.tracks.size} песен",
+                title = tr("playlists"),
+                subtitle = tr("playlists_songs", library.playlists.size, library.pool.tracks.size),
             ) {
                 IconButton(onClick = { showSorting = true }, enabled = reorder.draggingKey == null) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Сортировка: ${sorting.key.label}")
+                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = tr("sort_by", sorting.key.label))
                 }
                 IconButton(
                     enabled = !customOrder,
@@ -128,13 +129,13 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
                 ) {
                     Icon(
                         if (sorting.descending && !customOrder) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
-                        contentDescription = if (sorting.descending && !customOrder) "По убыванию" else "По возрастанию",
+                        contentDescription = if (sorting.descending && !customOrder) tr("descending") else tr("ascending"),
                     )
                 }
-                IconButton(onClick = nav::openNewPlaylist) { Icon(Icons.Filled.Add, contentDescription = "Новый плейлист") }
+                IconButton(onClick = nav::openNewPlaylist) { Icon(Icons.Filled.Add, contentDescription = tr("new_playlist")) }
             }
         },
-        emptyText = "библиотека пуста",
+        emptyText = tr("library_empty"),
     ) { _, p ->
         val playing = playback.queue?.name == p.name
         val reorderable = customOrder && !p.isPool && library.playlists.size > 1
@@ -142,10 +143,10 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
         val menuOpen = remember { mutableStateOf(false) }
         val key = p.listKey()
         ListRow(
-            title = p.name,
+            title = if (p.isPool) tr("all_songs") else p.name,
             modifier = if (reorderable) {
                 reorderItem(reorder, key).semantics {
-                    onLongClick("Действия плейлиста") {
+                    onLongClick(tr("playlist_actions")) {
                         menuOpen.value = true
                         true
                     }
@@ -163,16 +164,16 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
                 }
             },
             trailing = if (reorderable) {
-                { Icon(Icons.Filled.DragHandle, contentDescription = "Удерживайте для перемещения", tint = Dream.colors.muted) }
+                { Icon(Icons.Filled.DragHandle, contentDescription = tr("hold_to_move"), tint = Dream.colors.muted) }
             } else null,
             menu = listOfNotNull(
-                MenuAction("Открыть", Icons.AutoMirrored.Filled.QueueMusic) { nav.openPlaylist(p.name) },
-                MenuAction("Воспроизвести", Icons.Filled.PlayArrow, enabled = p.tracks.isNotEmpty()) {
+                MenuAction(tr("open"), Icons.AutoMirrored.Filled.QueueMusic) { nav.openPlaylist(p.name) },
+                MenuAction(tr("play"), Icons.Filled.PlayArrow, enabled = p.tracks.isNotEmpty()) {
                     core.player.playPlaylist(p.name, 0)
                     nav.openPlaying()
                 },
                 // nothing playing: these just start the playlist.
-                MenuAction("Играть следом", Icons.Filled.QueuePlayNext, enabled = p.tracks.isNotEmpty()) {
+                MenuAction(tr("play_next"), Icons.Filled.QueuePlayNext, enabled = p.tracks.isNotEmpty()) {
                     if (playback.queue == null) {
                         core.player.playPlaylist(p.name, 0)
                         nav.openPlaying()
@@ -180,7 +181,7 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
                         core.player.playNext(p.tracks, p.name)
                     }
                 },
-                MenuAction("Играть после очереди", Icons.AutoMirrored.Filled.PlaylistPlay, enabled = p.tracks.isNotEmpty()) {
+                MenuAction(tr("play_after_queue"), Icons.AutoMirrored.Filled.PlaylistPlay, enabled = p.tracks.isNotEmpty()) {
                     if (playback.queue == null) {
                         core.player.playPlaylist(p.name, 0)
                         nav.openPlaying()
@@ -188,11 +189,11 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
                         core.player.playAfterQueue(p.tracks, p.name)
                     }
                 },
-                MenuAction("Изменить", Icons.Filled.Edit, enabled = !p.isPool) { nav.openEditPlaylist(p.name) },
+                MenuAction(tr("edit_action"), Icons.Filled.Edit, enabled = !p.isPool) { nav.openEditPlaylist(p.name) },
                 if (reorderable) {
-                    MenuAction("На позицию…", Icons.Filled.SwapVert, enabled = !savingOrder) { moving = p.name }
+                    MenuAction(tr("move_to_position"), Icons.Filled.SwapVert, enabled = !savingOrder) { moving = p.name }
                 } else null,
-                MenuAction("Удалить", Icons.Filled.Delete, danger = true, enabled = !p.isPool) { deleting = p },
+                MenuAction(tr("delete"), Icons.Filled.Delete, danger = true, enabled = !p.isPool) { deleting = p },
             ),
             onClick = { nav.openPlaylist(p.name) },
         )
@@ -218,9 +219,9 @@ fun PlaylistsTab(core: DreamCore, nav: Navigator) {
 
     deleting?.let { p ->
         ConfirmDialog(
-            title = "Удалить плейлист?",
-            text = "«${p.name}» будет удалён из библиотеки. Песни останутся.",
-            confirmLabel = "Удалить",
+            title = tr("delete_playlist"),
+            text = tr("will_be_removed_from_the_library_songs", p.name),
+            confirmLabel = tr("delete"),
             onConfirm = { core.launch { core.library.removePlaylist(p.name) } },
             onDismiss = { deleting = null },
         )
@@ -235,7 +236,7 @@ private fun PlaylistSortDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Сортировка плейлистов") },
+        title = { Text(tr("sort_playlists")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 for (option in PlaylistSort.entries) {
@@ -255,19 +256,19 @@ private fun PlaylistSortDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("finish")) } },
     )
 }
 
 private fun Playlist.listKey(): String = (if (isPool) "pool:" else "pl:") + name
 
 private fun subtitle(p: Playlist, sort: PlaylistSort): String {
-    val count = "${p.tracks.size} песен"
+    val count = "${p.tracks.size} : ${formatDuration(p.tracks.sumOf { it.durationS })}"
     fun date(seconds: Long) = DateFormat.getDateInstance(DateFormat.SHORT).format(Date(seconds * 1000))
     val detail = when (sort) {
-        PlaylistSort.Duration -> formatDuration(p.tracks.sumOf { it.durationS })
-        PlaylistSort.Created -> p.createdAt?.let { "создан ${date(it)}" }
-        else -> p.updatedAt?.let { "изменён ${date(it)}" }
+        PlaylistSort.Duration -> null
+        PlaylistSort.Created -> p.createdAt?.let { tr("created", date(it)) }
+        else -> p.updatedAt?.let { tr("updated", date(it)) }
     }
     return if (detail != null) "$count · $detail" else count
 }

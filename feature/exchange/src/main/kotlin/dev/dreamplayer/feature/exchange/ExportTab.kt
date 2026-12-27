@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.data.ExportFlags
 import dev.dreamplayer.data.ExportWhat
@@ -58,7 +59,7 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
             ExportMode.Library -> false
             ExportMode.Playlists -> state.checkedPlaylists.isEmpty()
             ExportMode.Tracks -> state.checkedTracks.isEmpty()
-        }.also { if (it) state.log.add(StatusMessage("ничего не выбрано: отметьте элементы в списке", StatusKind.Warn)) }
+        }.also { if (it) state.log.add(StatusMessage(tr("no_selection_select_items_in_the_list"), StatusKind.Warn)) }
     }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -73,21 +74,21 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            SectionTitle("Что экспортировать")
+            SectionTitle(tr("export_content"))
             FormChoice(ExportMode.entries, state.mode, { it.label }, { state.mode = it })
-            FormSwitch("Аудио", state.audio, { state.audio = it }, description = "сами файлы песен (иначе только данные)")
-            FormSwitch("Имена файлов", state.names, { state.names = it })
+            FormSwitch(tr("audio"), state.audio, { state.audio = it }, description = tr("include_song_files_along_with_metadata"))
+            FormSwitch(tr("file_names"), state.names, { state.names = it })
             FormSwitch(
-                "Обложки",
+                tr("covers"),
                 state.covers,
                 { state.covers = it },
-                description = if (state.mode == ExportMode.Tracks) "обложки песен (не вшитые в файл)" else "обложки песен и плейлистов",
+                description = if (state.mode == ExportMode.Tracks) tr("song_covers_stored_separately") else tr("song_and_playlist_covers"),
             )
             Button(
                 onClick = { if (!nothingMarked()) create.launch("dream_player_${System.currentTimeMillis() / 1000}.dplr") },
                 enabled = !state.running,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
-            ) { Text("Экспортировать") }
+            ) { Text(tr("export_action")) }
             OutlinedButton(
                 onClick = {
                     if (!nothingMarked()) {
@@ -96,7 +97,7 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            ) { Text("Отправить на устройство") }
+            ) { Text(tr("send_to_device")) }
             if (state.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             MessageLog(state.log)
         }
@@ -105,7 +106,7 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
             ExportMode.Library -> {}
             ExportMode.Playlists -> {
                 item {
-                    SelectionHeader("Плейлисты", state.checkedPlaylists.size) {
+                    SelectionHeader(tr("playlists"), state.checkedPlaylists.size) {
                         val all = library.playlists.map { it.name }
                         if (state.checkedPlaylists.containsAll(all)) state.checkedPlaylists.clear()
                         else state.checkedPlaylists.apply { clear(); addAll(all) }
@@ -115,7 +116,7 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
                     val checked = p.name in state.checkedPlaylists
                     ListRow(
                         title = p.name,
-                        subtitle = "${p.tracks.size} песен",
+                        subtitle = tr("songs_total", p.tracks.size),
                         selected = checked,
                         leading = {
                             Checkbox(checked, onCheckedChange = null)
@@ -127,7 +128,7 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
             }
             ExportMode.Tracks -> {
                 item {
-                    SelectionHeader("Треки", state.checkedTracks.size) {
+                    SelectionHeader(tr("track_list"), state.checkedTracks.size) {
                         val all = library.pool.tracks.mapNotNull { it.id }
                         if (state.checkedTracks.containsAll(all)) state.checkedTracks.clear()
                         else state.checkedTracks.apply { clear(); addAll(all) }
@@ -153,7 +154,7 @@ fun ExportTab(core: DreamCore, nav: Navigator, state: ExportState) {
 @Composable
 private fun SelectionHeader(title: String, count: Int, onToggleAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        SectionTitle("$title · выбрано $count")
-        TextButton(onClick = onToggleAll) { Text("все / ничего") }
+        SectionTitle(tr("selected", title, count))
+        TextButton(onClick = onToggleAll) { Text(tr("all_none")) }
     }
 }

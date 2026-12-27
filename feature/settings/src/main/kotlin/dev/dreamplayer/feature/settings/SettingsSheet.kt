@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.percent
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.ui.form.SectionTitle
 import dev.dreamplayer.ui.list.ListRow
@@ -51,28 +52,28 @@ fun SettingsSheet(core: DreamCore, nav: Navigator, onDone: () -> Unit) {
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree == null) return@rememberLauncherForActivityResult
         val path = core.paths.treeToPath(tree)
-        if (path == null) core.status.warn("эта папка не на локальном накопителе") else core.launch { core.library.scan(path) }
+        if (path == null) core.status.warn(tr("folder_outside_local_storage")) else core.launch { core.library.scan(path) }
     }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        SectionTitle("Обмен")
-        Action("Импорт", "добавить пакет .dplr в библиотеку", Icons.Filled.Download) { nav.openImport(); onDone() }
-        Action("Экспорт", "библиотеку, плейлисты или треки в пакет", Icons.Filled.Upload) { nav.openExport(); onDone() }
-        Action("Устройства", "синхронизация и передача: сеть, точка доступа, USB", Icons.Filled.Devices) { nav.openSync(); onDone() }
+        SectionTitle(tr("transfer_section"))
+        Action(tr("import"), tr("add_a_dplr_package_to_the_library"), Icons.Filled.Download) { nav.openImport(); onDone() }
+        Action(tr("export"), tr("package_a_library_playlists_or_tracks"), Icons.Filled.Upload) { nav.openExport(); onDone() }
+        Action(tr("sync"), tr("sync_and_transfer_via_network_hotspot_or"), Icons.Filled.Devices) { nav.openSync(); onDone() }
 
-        SectionTitle("Библиотека")
-        Action("Новый плейлист", null, Icons.AutoMirrored.Filled.PlaylistAdd) { nav.openNewPlaylist(); onDone() }
-        Action("Сканировать другую папку…", null, Icons.Filled.CreateNewFolder) { pickFolder.launch(null) }
-        Action("Песни вне плейлистов", "найти и удалить с устройства ненужные", Icons.Filled.DeleteSweep) { nav.openOrphans(); onDone() }
+        SectionTitle(tr("library_section"))
+        Action(tr("new_playlist"), null, Icons.AutoMirrored.Filled.PlaylistAdd) { nav.openNewPlaylist(); onDone() }
+        Action(tr("scan_another_folder"), null, Icons.Filled.CreateNewFolder) { pickFolder.launch(null) }
+        Action(tr("songs_outside_playlists"), tr("find_and_delete_unwanted_songs_from_this"), Icons.Filled.DeleteSweep) { nav.openOrphans(); onDone() }
 
-        SectionTitle("Воспроизведение")
+        SectionTitle(tr("playback"))
         MasterVolume(playback.masterVolume) { core.player.setMasterVolume(it) }
 
-        SectionTitle("Приложение")
+        SectionTitle(tr("app"))
         ModMenu(core, nav, onDone)
-        Action("Настройки", "жесты, вкладки, пересканирование тегов, очистка", Icons.Filled.Settings) { nav.openSettings(); onDone() }
-        Action("Логи", "вызовы ядра, события и сообщения", Icons.Filled.Terminal) { nav.openLogs(); onDone() }
-        Action("О приложении", "версии, исходный код, создатели, лицензии", Icons.Filled.Info) { nav.openAbout(); onDone() }
+        Action(tr("settings"), tr("gestures_tabs_tag_scanning_and_cleanup"), Icons.Filled.Settings) { nav.openSettings(); onDone() }
+        Action(tr("logs"), tr("core_calls_events_and_messages"), Icons.Filled.Terminal) { nav.openLogs(); onDone() }
+        Action(tr("about"), tr("versions_source_code_contributors_and_licenses"), Icons.Filled.Info) { nav.openAbout(); onDone() }
     }
 }
 

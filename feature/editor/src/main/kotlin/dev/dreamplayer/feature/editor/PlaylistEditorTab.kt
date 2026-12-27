@@ -70,6 +70,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dreamplayer.common.SortKey
+import dev.dreamplayer.common.tr
 import dev.dreamplayer.data.DreamCore
 import dev.dreamplayer.model.Track
 import dev.dreamplayer.ui.PositionDialog
@@ -100,7 +101,7 @@ fun PlaylistEditorTab(core: DreamCore, nav: Navigator, state: PlaylistEditorStat
         if (uri != null) {
             core.launch {
                 val path = core.covers.importCover(uri)
-                if (path != null) state.cover = path else core.status.error("не удалось скопировать обложку")
+                if (path != null) state.cover = path else core.status.error(tr("could_not_copy_cover"))
             }
         }
     }
@@ -168,12 +169,12 @@ fun PlaylistEditorTab(core: DreamCore, nav: Navigator, state: PlaylistEditorStat
                     onClick = nav::closeCurrent,
                     contentPadding = COMPACT_BUTTON,
                     modifier = Modifier.height(34.dp),
-                ) { Text("Отмена", style = MaterialTheme.typography.labelLarge) }
+                ) { Text(tr("cancel"), style = MaterialTheme.typography.labelLarge) }
                 Button(
                     onClick = { save(core, nav, state, library.playlists.map { it.name }) },
                     contentPadding = COMPACT_BUTTON,
                     modifier = Modifier.height(34.dp),
-                ) { Text("Сохранить", style = MaterialTheme.typography.labelLarge) }
+                ) { Text(tr("save"), style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
@@ -194,24 +195,24 @@ private fun Toolbar(state: PlaylistEditorState, onSort: () -> Unit) {
             SearchField(state)
         } else {
             Row(Modifier.fillMaxSize().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PaneButton("Плейлист · ${state.assembled.size}", state.pane == PlaylistEditorState.Pane.Playlist) {
+                PaneButton(tr("playlist", state.assembled.size), state.pane == PlaylistEditorState.Pane.Playlist) {
                     state.pane = PlaylistEditorState.Pane.Playlist
                 }
-                PaneButton("Добавить", state.pane == PlaylistEditorState.Pane.Pool) { state.pane = PlaylistEditorState.Pane.Pool }
+                PaneButton(tr("add"), state.pane == PlaylistEditorState.Pane.Pool) { state.pane = PlaylistEditorState.Pane.Pool }
                 Spacer(Modifier.weight(1f))
                 if (state.pane == PlaylistEditorState.Pane.Pool) {
-                    IconButton(onClick = onSort) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Сортировка") }
+                    IconButton(onClick = onSort) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = tr("sort")) }
                     IconButton(onClick = { state.descending = !state.descending }) {
                         Icon(
                             if (state.descending) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
-                            contentDescription = if (state.descending) "По убыванию" else "По возрастанию",
+                            contentDescription = if (state.descending) tr("descending") else tr("ascending"),
                         )
                     }
                 }
                 IconButton(onClick = { state.searching = true }) {
                     Icon(
                         Icons.Filled.Search,
-                        contentDescription = "Поиск",
+                        contentDescription = tr("search"),
                         tint = if (state.query.isNotBlank()) Dream.colors.playing else LocalContentColor.current,
                     )
                 }
@@ -247,13 +248,13 @@ private fun BoxScope.SearchField(state: PlaylistEditorState) {
     CompactTextField(
         value = state.query,
         onValueChange = { state.query = it },
-        placeholder = "Поиск: название, исполнитель, альбом…",
+        placeholder = tr("search_title_artist_album"),
         leading = { Icon(Icons.Filled.Search, contentDescription = null, tint = Dream.colors.playing, modifier = Modifier.size(20.dp)) },
         trailing = {
             if (state.query.isNotEmpty()) {
-                SmallIconButton(Icons.Filled.Backspace, "Стереть") { state.query = "" }
+                SmallIconButton(Icons.Filled.Backspace, tr("clear")) { state.query = "" }
             }
-            SmallIconButton(Icons.Filled.Close, "Скрыть поиск") { state.searching = false }
+            SmallIconButton(Icons.Filled.Close, tr("hide_search")) { state.searching = false }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = Modifier
@@ -277,7 +278,7 @@ private fun SmallIconButton(icon: ImageVector, description: String, onClick: () 
 private fun SortDialog(state: PlaylistEditorState, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Сортировка") },
+        title = { Text(tr("sort")) },
         text = {
             val scroll = rememberScrollState()
             Box {
@@ -300,7 +301,7 @@ private fun SortDialog(state: PlaylistEditorState, onDismiss: () -> Unit) {
                         }
                     }
                     Text(
-                        "Порядок",
+                        tr("order"),
                         style = MaterialTheme.typography.labelLarge,
                         color = Dream.colors.playing,
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
@@ -309,12 +310,12 @@ private fun SortDialog(state: PlaylistEditorState, onDismiss: () -> Unit) {
                         FilterChip(
                             selected = !state.descending,
                             onClick = { state.descending = false },
-                            label = { Text(if (state.sortKey.needsDates) "Сначала старые" else "А → Я") },
+                            label = { Text(if (state.sortKey.needsDates) tr("oldest_first") else tr("a_z")) },
                         )
                         FilterChip(
                             selected = state.descending,
                             onClick = { state.descending = true },
-                            label = { Text(if (state.sortKey.needsDates) "Сначала новые" else "Я → А") },
+                            label = { Text(if (state.sortKey.needsDates) tr("newest_first") else tr("z_a")) },
                         )
                     }
                     Row(
@@ -327,9 +328,9 @@ private fun SortDialog(state: PlaylistEditorState, onDismiss: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Скрывать уже добавленные", style = MaterialTheme.typography.bodyLarge)
+                            Text(tr("hide_songs_already_added"), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "песни, которые уже есть в этом плейлисте, не показываются в списке «Добавить»",
+                                tr("hide_songs_already_in_this_playlist_from"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Dream.colors.muted,
                             )
@@ -337,13 +338,13 @@ private fun SortDialog(state: PlaylistEditorState, onDismiss: () -> Unit) {
                         Switch(checked = state.hideAdded, onCheckedChange = { state.hideAdded = it })
                     }
                     Text(
-                        "Песни вне плейлистов",
+                        tr("songs_outside_playlists"),
                         style = MaterialTheme.typography.labelLarge,
                         color = Dream.colors.playing,
                         modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                     )
                     Text(
-                        "песни, которых нет ни в одном сохранённом плейлисте",
+                        tr("songs_missing_from_all_saved_playlists"),
                         style = MaterialTheme.typography.bodySmall,
                         color = Dream.colors.muted,
                     )
@@ -357,25 +358,25 @@ private fun SortDialog(state: PlaylistEditorState, onDismiss: () -> Unit) {
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) { VerticalScrollbar(scroll) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("finish")) } },
     )
 }
 
 private val TOOLBAR_HEIGHT = 48.dp
 
 /** the name of the temporary queue the editor listens through. */
-private const val PREVIEW = "Прослушивание"
+private val PREVIEW get() = tr("preview")
 
 private fun save(core: DreamCore, nav: Navigator, state: PlaylistEditorState, names: List<String>) {
     val name = state.name.trim()
     val old = state.originalName
     if (name.isEmpty()) {
-        core.status.warn("нужно название плейлиста")
+        core.status.warn(tr("enter_a_playlist_name"))
         state.openSheet()
         return
     }
     if (name != old && name in names) {
-        core.status.warn("плейлист «$name» уже есть")
+        core.status.warn(tr("playlist_already_exists", name))
         state.openSheet()
         return
     }
@@ -414,7 +415,7 @@ private fun AssembledPane(core: DreamCore, state: PlaylistEditorState, nav: Navi
             key = { _, e -> e.value.key },
             state = list,
             reorder = reorder,
-            emptyText = if (state.assembled.isEmpty()) "пусто — добавьте песни во вкладке «Добавить песни»" else "ничего не найдено",
+            emptyText = if (state.assembled.isEmpty()) tr("empty_use_add_songs_to_get_started") else tr("no_results"),
             bottomPadding = PaddingValues(),
         ) { _, (i, e) ->
             val menuOpen = remember { mutableStateOf(false) }
@@ -434,16 +435,16 @@ private fun AssembledPane(core: DreamCore, state: PlaylistEditorState, nav: Navi
                     }
                 },
                 menu = listOf(
-                    MenuAction("Играть следом", Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(e.track), e.track.title) },
+                    MenuAction(tr("play_next"), Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(e.track), e.track.title) },
                     addToPlaylistAction(nav, e.track),
-                    MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(e.track) },
-                    MenuAction("Изменить метаданные", Icons.Filled.Edit, enabled = e.track.id != null) { nav.openEditMeta(e.track) },
-                    MenuAction("На позицию…", Icons.Filled.SwapVert) { moving = e.key },
-                    MenuAction("Убрать", Icons.Filled.Close, danger = true) { state.remove(e.key) },
+                    MenuAction(tr("details"), Icons.Filled.Info) { nav.openSong(e.track) },
+                    MenuAction(tr("edit_metadata"), Icons.Filled.Edit, enabled = e.track.id != null) { nav.openEditMeta(e.track) },
+                    MenuAction(tr("move_to_position"), Icons.Filled.SwapVert) { moving = e.key },
+                    MenuAction(tr("remove"), Icons.Filled.Close, danger = true) { state.remove(e.key) },
                 ),
                 trailing = {
                     IconButton(onClick = { state.remove(e.key) }) {
-                        Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "Убрать", tint = Dream.colors.error)
+                        Icon(Icons.Filled.RemoveCircleOutline, contentDescription = tr("remove"), tint = Dream.colors.error)
                     }
                 },
             )
@@ -468,7 +469,7 @@ private fun PoolPane(core: DreamCore, state: PlaylistEditorState, nav: Navigator
         DreamList(
             items = view,
             key = { _, t -> "${t.id}" },
-            emptyText = "ничего не найдено",
+            emptyText = tr("no_results"),
             bottomPadding = PaddingValues(),
         ) { _, t ->
             val added = state.isAdded(t)
@@ -486,10 +487,10 @@ private fun PoolPane(core: DreamCore, state: PlaylistEditorState, nav: Navigator
                 onClick = { state.toggle(t, core.settings.appendPlaylistTracks.value) },
                 // a hold: listen to it without adding it.
                 menu = listOf(
-                    MenuAction("Прослушать", Icons.Filled.Headphones) { core.player.preview(listOf(t), 0, PREVIEW) },
-                    MenuAction("Играть следом", Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(t), t.title) },
+                    MenuAction(tr("preview_song"), Icons.Filled.Headphones) { core.player.preview(listOf(t), 0, PREVIEW) },
+                    MenuAction(tr("play_next"), Icons.Filled.QueuePlayNext) { core.player.playNext(listOf(t), t.title) },
                     addToPlaylistAction(nav, t),
-                    MenuAction("Подробнее", Icons.Filled.Info) { nav.openSong(t) },
+                    MenuAction(tr("details"), Icons.Filled.Info) { nav.openSong(t) },
                 ),
             )
         }
